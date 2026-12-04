@@ -1,0 +1,20 @@
+---
+description: Canonical multi-agent bootstrap directing Cursor to AGENTS.md and HANDOFF.md
+globs:
+alwaysApply: true
+---
+
+# Cursor Project Rule (Kamu Bildirim Sepeti)
+
+Read and follow these canonical files before making any edits:
+1. `AGENTS.md` (permanent rules, hard constraints, architecture map, verification commands).
+2. `HANDOFF.md` (live status, settled decisions, Next Atomic Step #1).
+3. `.agents/skills/github-handoff/SKILL.md` (GitHub handoff and resume protocol).
+4. `docs/PROGRESS.md` and `docs/ROADMAP.md` (milestone ledger and phase priorities).
+
+## Non-Negotiable Guardrails
+- Brand: ONLY **Kamu Bildirim Sepeti** (no competing third-party app names).
+- Copy hygiene: zero em-dash (`\u2014`) in UI copy, errors, or docs.
+- Edge compatibility: no `node:*` imports in `src/modules/**` or `src/app/**`.
+- Priority order: Phase 9/10 before Phase 8 (billing/email remain in demo mode until Phase 8).
+- Verification before commit/push: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm run build:worker`, plus `HANDOFF.md` & `docs/PROGRESS.md` sync.

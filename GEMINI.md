@@ -1,8 +1,15 @@
 @AGENTS.md
 @HANDOFF.md
 
-When opening a new session or switching agents/accounts in this repository:
-1. Read `HANDOFF.md` above (including any `AUTO-SNAPSHOT` block if the previous session stopped unexpectedly).
-2. Read `.agents/skills/github-handoff/SKILL.md` and `docs/PROGRESS.md`.
-3. Verify `git status --short && git log -n 3 --oneline` and run `npm test && npm run lint`, then resume immediately from `HANDOFF.md` Next Atomic Step #1.
-4. At phase completion, clean checkpoints, or low-quota warnings (`<= 20%`), run `github-handoff`: update `HANDOFF.md` + `docs/PROGRESS.md`, verify checks, commit, and push to `origin/main`.
+# Gemini / Antigravity Bootstrap (Kamu Bildirim Sepeti)
+
+Canonical permanent directives live in `AGENTS.md`; live state lives in `HANDOFF.md`. Do not duplicate or diverge from them.
+
+## Start of Session (Mandatory)
+1. Follow `AGENTS.md` (Mandatory Agent Bootstrap, Product & Hard Rules, Architecture Map).
+2. Read `HANDOFF.md` (including any `AUTO-SNAPSHOT` block), `.agents/skills/github-handoff/SKILL.md`, `docs/PROGRESS.md`, and `docs/ROADMAP.md`.
+3. Verify disk truth with `git status --short && git log -n 5 --oneline` and `npm test && npm run lint`.
+4. Honor `HANDOFF.md` Decisions & Constraints (brand: **Kamu Bildirim Sepeti** only, zero em-dash `\u2014`, priority: Phase 9/10 before Phase 8) and start Next Atomic Step #1.
+
+## End of Session / Handoff (`<= 20%` quota or milestone)
+Run the `github-handoff` flow: update `HANDOFF.md` (`<= 120` lines) + `docs/PROGRESS.md`, pass `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, and `npm run build:worker`, commit cleanly (no `.env*`/secrets), and `git push origin main`.

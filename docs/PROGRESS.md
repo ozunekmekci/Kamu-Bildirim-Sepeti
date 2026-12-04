@@ -1,7 +1,12 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
-**Son Güncelleme:** 2026-11-27  
-**Aktif Faz:** Saha Cilası: Canlı Mobil/Masaüstü UX Taraması, Debounced Sunucu Arama/Filtre ve Uç Durum Temizliği (Tamamlandı ve Canlıda Doğrulandı)
+**Son Güncelleme:** 2026-12-04  
+**Aktif Faz:** Çoklu-Ajan Uyumluluğu ve Kanonik Direktif Optimizasyonu (Tamamlandı ve GitHub'da Güncellendi)
+
+## Çoklu-Ajan Uyumluluğu ve Kanonik Direktif Optimizasyonu (Tamamlandı)
+- [x] **Kanonik Direktifler & Devir Protokolü (`AGENTS.md`, `.agents/skills/github-handoff/SKILL.md`, `HANDOFF.md`):** `AGENTS.md` tek doğruluk kaynağı olarak güncellendi (SBB Kamu İlan, `pdf-criteria.ts`, `official-link.ts`, `kpss_archive_summary.json`, `scripts/pdf-extract.ts`, `scripts/sync-remote.ts`, Edge/bundle disiplinleri, 44px mobil hedef, `npx tsc --noEmit` doğrulama adımı ve Cross-Agent Entrypoints haritası eklendi; 1-9. satır Next.js bloğu korundu). `SKILL.md` içindeki `handoff-snapshot.sh` yolu düzeltildi.
+- [x] **Çoklu-Ajan Giriş Yönlendiricileri (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/project.mdc`, `.windsurfrules`, `.clinerules`):** Claude Code, Gemini CLI / Antigravity, GitHub Copilot, Cursor (`alwaysApply: true`), Windsurf ve Cline / Roo Code için kural tekrarı yaratmadan doğrudan `AGENTS.md` + `HANDOFF.md` + `.agents/skills/github-handoff/SKILL.md` dosyalarına yönlendiren kompakt giriş dosyaları oluşturuldu/hizalandı.
+- [x] **Doğrulama:** `npx vitest run --no-file-parallelism` (**42/42 dosya, 421/421 test**, `43.76s`), `npm run lint`, `npx tsc --noEmit`, `npm run build` (53 rota), `npm run build:worker`: **EXIT=0**; em-dash (`\u2014`) taraması **0**.
 
 ## Saha Cilası: Canlı UX Taraması, Arama/Filtre Hızı ve Uç Durum Temizliği (Tamamlandı)
 - [x] **Canlı SSR Akışı, Debounced Tam D1 Arama ve `memur_ab` Filtre Uyumu (`src/app/page.tsx`, `src/app/api/announcements/route.ts`, `src/components/AnnouncementFeed.tsx`, `src/modules/announcements/{types,service}.ts`):** `HomePage` `force-dynamic` ile ilk 15 canlı D1 kaydını doğrudan SSR içinde sunar (tohum flaşı kaldırıldı); `/api/announcements` `memur_ab` filtresi, havuz geneli `openTotal`/`closedTotal`, `facets.cities` ve `categoryCounts` döner; misafir akışı (`limitApplied=15`) arama/filtre/sıralama değişimlerinde 250ms debounce + `AbortController` ile tüm 160 D1 kaydını sunucudan filtreler.

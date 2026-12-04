@@ -5,16 +5,15 @@ description: Use when wrapping up a coding session, hitting context or quota lim
 
 # GitHub Handoff
 
-Single source of truth for cross-session and cross-agent continuity on GitHub: maintain a concise root `HANDOFF.md` synced with git history so any agent (Antigravity, Claude Code, Codex, Cursor, Gemini CLI) resumes from disk truth in 30 seconds.
+Single source of truth for cross-session and cross-agent continuity on GitHub: maintain a concise root `HANDOFF.md` synced with git history so any agent (Antigravity, Claude Code, Codex CLI, Cursor, Windsurf, GitHub Copilot, Gemini CLI, Cline/Roo Code, OpenCode) resumes from disk truth in 30 seconds.
 
 ## Mode 1: Handoff (Wrap Up & Push)
 
 1. **Gather Disk & Git Truth (never rely on chat memory):**
-   Run the helper script or inspect directly:
+   Run the helper script from repo root:
    ```bash
-   bash scripts/handoff-snapshot.sh
+   bash .agents/skills/github-handoff/scripts/handoff-snapshot.sh
    ```
-   (Fallback if run from repo root: `bash .agents/skills/github-handoff/scripts/handoff-snapshot.sh`.)
 
 2. **Verify Current State Honestly:**
    Run the repository verification commands declared in `AGENTS.md` / `package.json`.

@@ -1,8 +1,15 @@
 @AGENTS.md
 @HANDOFF.md
 
-Before making any edits in this repository:
-1. Read `HANDOFF.md` and `.agents/skills/github-handoff/SKILL.md` for current state and GitHub continuity workflow.
-2. Read `AGENTS.md` (especially the 30-Second Agent Resume Checklist, Hard Rules, and Deep Modules Map).
-3. Read `docs/PROGRESS.md` and `docs/ROADMAP.md` to see completed phases, verification status, and the next unchecked task.
-4. Run `npm test && npm run lint` before starting work. When wrapping up, update `HANDOFF.md` + `docs/PROGRESS.md`, verify `npm test`, `npm run lint`, `npm run build`, and `npm run build:worker`, commit, and push to `origin/main`.
+# Claude Code Bootstrap (Kamu Bildirim Sepeti)
+
+Canonical permanent directives live in `AGENTS.md`; live state lives in `HANDOFF.md`. Do not duplicate or diverge from them.
+
+## Start of Session (Mandatory)
+1. Follow `AGENTS.md` (Mandatory Agent Bootstrap, Product & Hard Rules, Architecture Map).
+2. Read `HANDOFF.md`, `.agents/skills/github-handoff/SKILL.md`, `docs/PROGRESS.md`, and `docs/ROADMAP.md`.
+3. Verify disk truth with `git status --short && git log -n 5 --oneline` and `npm test && npm run lint`.
+4. Honor `HANDOFF.md` Decisions & Constraints (brand: **Kamu Bildirim Sepeti** only, zero em-dash `\u2014`, priority: Phase 9/10 before Phase 8) and start Next Atomic Step #1.
+
+## End of Session / Handoff
+Update `HANDOFF.md` (`<= 120` lines) + `docs/PROGRESS.md`, pass `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, and `npm run build:worker`, commit cleanly (no `.env*`/secrets), and `git push origin main`.

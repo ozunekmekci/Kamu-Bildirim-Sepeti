@@ -1,0 +1,9 @@
+# Cline / Roo Code Rules (Kamu Bildirim Sepeti)
+
+Canonical permanent directives live in `AGENTS.md`; live state lives in `HANDOFF.md`.
+
+## Mandatory Bootstrap
+1. Read `AGENTS.md`, `HANDOFF.md`, and `.agents/skills/github-handoff/SKILL.md` before editing.
+2. Check `docs/PROGRESS.md`, `docs/ROADMAP.md`, and `git status --short && git log -n 5 --oneline`.
+3. Enforce hard rules from `AGENTS.md`: brand **Kamu Bildirim Sepeti** only, zero em-dash (`\u2014`), no `node:*` imports in Edge code (`src/modules/**`, `src/app/**`), priority Phase 9/10 before Phase 8.
+4. Before finishing, pass `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm run build:worker`, update `HANDOFF.md` + `docs/PROGRESS.md`, commit cleanly, and push to `origin/main`.
