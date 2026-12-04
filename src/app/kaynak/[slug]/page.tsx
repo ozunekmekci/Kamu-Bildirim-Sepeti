@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
+import { getApplicationStatusLabel } from '@/modules/announcements/application-status';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
 import { getSourceLandingData } from '@/modules/analytics';
 import { getDb } from '@/modules/db';
@@ -145,7 +146,7 @@ export default async function KaynakLandingPage({ params }: KaynakPageProps) {
                         {item.sourceName}
                       </span>
                       <span className="px-2 py-0.5 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 tabular-nums">
-                        {item.status === 'acik' ? 'Başvuruya Açık' : 'Kapalı'}
+                        {getApplicationStatusLabel(item)}
                       </span>
                     </div>
                     <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">

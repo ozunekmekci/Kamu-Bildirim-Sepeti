@@ -16,10 +16,10 @@ export default async function HomePage() {
     const liveItems = await db.listAnnouncements({ status: 'hepsi' });
     if (liveItems.length > 0) {
       const limit = FREE_ENTITLEMENTS.maxVisibleAnnouncements ?? 15;
-      initialAnnouncements = liveItems.slice(0, limit).map((item) => ({
-        ...item,
-        positions: undefined,
-      }));
+      initialAnnouncements = liveItems
+        .sort((a, b) => Number(b.status === 'acik') - Number(a.status === 'acik'))
+        .slice(0, limit)
+        .map((item) => ({ ...item, positions: undefined }));
     }
   } catch {
     // Fallback to seed announcements when DB binding is unavailable during build/test

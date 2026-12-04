@@ -184,12 +184,16 @@ function parsePeriodOrderKey(period: string): number {
 }
 
 function sortAnnouncementsForDisplay(items: Announcement[]): Announcement[] {
+  const statusOrder = { acik: 0, yaklasan: 1, kapali: 2 };
   return [...items].sort((a, b) => {
     if (a.status !== b.status) {
-      return a.status === 'acik' ? -1 : 1;
+      return statusOrder[a.status] - statusOrder[b.status];
     }
     if (a.status === 'acik') {
       return a.deadlineAt.localeCompare(b.deadlineAt);
+    }
+    if (a.status === 'yaklasan') {
+      return a.publishedAt.localeCompare(b.publishedAt);
     }
     return b.publishedAt.localeCompare(a.publishedAt);
   });

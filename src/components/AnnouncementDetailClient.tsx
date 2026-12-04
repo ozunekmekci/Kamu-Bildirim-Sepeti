@@ -26,6 +26,7 @@ import type {
   NoticeType,
 } from '@/modules/announcements/types';
 import { getDeadlineDaysLeft } from '@/modules/announcements/service';
+import { getApplicationStatusLabel } from '@/modules/announcements/application-status';
 import {
   resolveOfficialLink,
   resolveVerifiedSourceUrl,
@@ -276,7 +277,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
               </span>
             )}
             <span className="px-2.5 py-1 border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 tabular-nums">
-              {detail.status === 'acik' ? 'Başvuruya Açık' : 'Başvuru Kapalı'}
+              {getApplicationStatusLabel(detail)}
             </span>
           </div>
 
@@ -330,7 +331,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
                 rel="noopener noreferrer"
                 className="min-h-[44px] px-4 py-2 bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2"
               >
-                <span>Resmî Başvuru / e-Devlet</span>
+                <span>{detail.status === 'yaklasan' ? 'Resmî Başvuru Sayfası' : 'Resmî Başvuru / e-Devlet'}</span>
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
               </a>
             )}
@@ -414,7 +415,9 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
             </strong>
           </div>
           <div className="border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-3">
-            <span className="text-slate-500 dark:text-slate-400 block mb-1">Yayımlanma</span>
+            <span className="text-slate-500 dark:text-slate-400 block mb-1">
+              {detail.status === 'yaklasan' ? 'Başvuru Başlangıcı' : 'Yayımlanma'}
+            </span>
             <strong className="text-sm text-slate-900 dark:text-slate-100 tabular-nums">
               {detail.publishedAt}
             </strong>
@@ -424,13 +427,14 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
               <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Son Başvuru
             </span>
             <strong className="text-sm text-slate-900 dark:text-slate-100 tabular-nums">
-              {detail.deadlineAt} (
-              {detail.status === 'kapali' || daysLeft < 0
-                ? 'Kapalı'
-                : daysLeft === 0
-                  ? 'Son Gün'
-                  : `${daysLeft} gün`}
-              )
+              {detail.deadlineAt}
+              {detail.status !== 'yaklasan' && (
+                <> ({detail.status === 'kapali' || daysLeft < 0
+                  ? 'Kapalı'
+                  : daysLeft === 0
+                    ? 'Son Gün'
+                    : `${daysLeft} gün`})</>
+              )}
             </strong>
           </div>
         </div>

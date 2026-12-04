@@ -20,10 +20,9 @@ export async function GET() {
     }
   }
 
-  const alignedCheckpoints = checkpoints.map((cp) => {
-    const liveOpen = liveOpenBySource[cp.source] ?? 0;
-    return liveOpen > 0 ? { ...cp, activeCount: liveOpen } : cp;
-  });
+  const alignedCheckpoints = checkpoints.map((cp) => ({
+    ...cp, activeCount: liveOpenBySource[cp.source] ?? 0,
+  }));
 
   return NextResponse.json(
     {

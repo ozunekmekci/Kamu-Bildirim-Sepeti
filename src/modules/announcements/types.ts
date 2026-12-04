@@ -7,7 +7,7 @@ export type AnnouncementSource =
 
 export type AnnouncementCategory = 'atama' | 'personel_alimi' | 'gorevlendirme';
 
-export type AnnouncementStatus = 'acik' | 'kapali';
+export type AnnouncementStatus = 'acik' | 'yaklasan' | 'kapali';
 
 export type MilitaryStatus = 'yapildi' | 'muaf' | 'tecilli' | 'ilgisiz';
 
@@ -105,6 +105,7 @@ export interface Announcement {
   examType?: ExamType;
   organizationUnit?: string | null;
   applyUrl?: string | null;
+  cancellationUrl?: string;
   verifiedSources?: VerifiedSourceRef[];
   enrichmentStatus?: EnrichmentStatus;
   contentHash?: string | null;

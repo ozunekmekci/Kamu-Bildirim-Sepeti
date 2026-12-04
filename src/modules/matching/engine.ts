@@ -777,7 +777,8 @@ export function matchAnnouncementsForProfile(
         return b.evaluation.matchScore - a.evaluation.matchScore;
       }
       if (a.announcement.status !== b.announcement.status) {
-        return a.announcement.status === 'acik' ? -1 : 1;
+        const statusOrder = { acik: 0, yaklasan: 1, kapali: 2 };
+        return statusOrder[a.announcement.status] - statusOrder[b.announcement.status];
       }
       return a.announcement.deadlineAt.localeCompare(b.announcement.deadlineAt);
     });

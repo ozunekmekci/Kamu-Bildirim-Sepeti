@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
+import { getApplicationStatusLabel } from '@/modules/announcements/application-status';
 import type { Announcement } from '@/modules/announcements/types';
 import { getDeadlineDaysLeft } from '@/modules/announcements/service';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
@@ -267,7 +268,7 @@ export default function KayitliPage() {
                         {announcement.sourceName}
                       </span>
                       <span className="px-2 py-0.5 border border-slate-300 dark:border-slate-700 tabular-nums">
-                        {announcement.status === 'acik' ? 'Açık' : 'Kapalı'}
+                        {getApplicationStatusLabel(announcement)}
                       </span>
                     </div>
                     <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
@@ -288,8 +289,10 @@ export default function KayitliPage() {
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                        Son Başvuru: {announcement.deadlineAt} (
-                        {daysLeft < 0 ? 'Süresi Doldu' : daysLeft === 0 ? 'Son Gün' : `${daysLeft} gün`})
+                        Son Başvuru: {announcement.deadlineAt}
+                        {announcement.status !== 'yaklasan' && (
+                          <> ({daysLeft < 0 ? 'Süresi Doldu' : daysLeft === 0 ? 'Son Gün' : `${daysLeft} gün`})</>
+                        )}
                       </span>
                     </div>
                   </div>

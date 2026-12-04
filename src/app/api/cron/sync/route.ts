@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { withApplicationStatus } from '@/modules/announcements/application-status';
 import { syncOfficialSourcesV2 } from '@/modules/announcements/service';
 import { getDb } from '@/modules/db';
 import { generateId } from '@/modules/identity/crypto';
@@ -48,7 +49,8 @@ export async function POST(request: Request) {
   const syncResult = await syncOfficialSourcesV2(db);
 
   const newAlertCandidates = syncResult.items.filter(
-    (item) => !existingIds.has(item.id) && item.noticeType !== 'iptal',
+    (item) => !existingIds.has(item.id) && item.noticeType !== 'iptal' &&
+      !withApplicationStatus(item).cancellationUrl,
   );
   const emailAdapter = createEmailAdapter();
   const pushAdapter = createWebPushAdapter();

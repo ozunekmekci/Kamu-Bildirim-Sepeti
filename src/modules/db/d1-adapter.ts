@@ -1,4 +1,5 @@
 import { normalizeTrSearch } from '@/lib/turkish';
+import { withApplicationStatus } from '@/modules/announcements/application-status';
 import {
   INITIAL_ANNOUNCEMENTS,
   classifyAnnouncement,
@@ -279,7 +280,7 @@ function mapAnnouncementRow(row: Record<string, unknown>): Announcement {
       ? null
       : classifyAnnouncement({ source, institution, title, description: summary });
 
-  return {
+  const item: Announcement = {
     id,
     externalId: String(row.external_id),
     source,
@@ -320,6 +321,7 @@ function mapAnnouncementRow(row: Record<string, unknown>): Announcement {
     lastSeenAt: row.last_seen_at != null ? String(row.last_seen_at) : null,
     isDemo: row.is_demo != null ? Boolean(Number(row.is_demo)) : isLegacySeedId(id),
   };
+  return withApplicationStatus(item);
 }
 
 function mapPositionRow(row: Record<string, unknown>): AnnouncementPosition {
@@ -955,7 +957,7 @@ export class D1Adapter implements DatabaseAdapter {
             item.title,
             item.category,
             item.city,
-            item.status,
+            item.status === 'yaklasan' ? 'acik' : item.status,
             item.publishedAt,
             item.deadlineAt,
             item.quota,

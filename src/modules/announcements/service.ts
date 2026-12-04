@@ -335,6 +335,7 @@ export function getAnnouncementFacets(items: Announcement[]): AnnouncementFacets
   };
   const statuses: Record<AnnouncementStatus, number> = {
     acik: 0,
+    yaklasan: 0,
     kapali: 0,
   };
   const citySet = new Set<string>();

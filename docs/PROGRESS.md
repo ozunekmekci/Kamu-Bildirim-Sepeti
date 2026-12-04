@@ -1,7 +1,13 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
 **Son Güncelleme:** 2026-12-04  
-**Aktif Faz:** Çoklu-Ajan Uyumluluğu ve Kanonik Direktif Optimizasyonu (Tamamlandı ve GitHub'da Güncellendi)
+**Aktif Faz:** Yaklaşan başvurular ve resmî iptal doğrulaması
+
+## Yaklaşan Başvurular ve Resmî İptal Doğrulaması
+
+- Kariyer Kapısı ve SBB için mevcut başvuru başlangıç günü kullanılıyor. Gelecekte başlayan ilanlar ayrı sekmede en yakın başlangıçtan itibaren sıralanıyor ve açık sayısına girmiyor. Durum Türkiye takvim günüyle, mevcut veritabanı şeması üstünde hesaplanıyor.
+- Bozköy'ün iki kaynak kaydı [27 Kasım 2026 Resmî Gazete iptal duyurusuna](https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/2026/11/20261127-4-2.pdf) bağlandı. Otomatik iptal eşleştirme ve kaynak gecikmesini azaltma Faz 9 Sprint 2 kapsamında açık.
+- Yerel doğrulama 42 dosyada 424 test, lint, TypeScript, 53 rotalı Next.js derlemesi, Worker paketi ve Chromium denetiminden geçti. Worker paket provası 2.419,43 KiB gzip.
 
 ## Çoklu-Ajan Uyumluluğu ve Kanonik Direktif Optimizasyonu (Tamamlandı)
 - [x] **Kanonik Direktifler & Devir Protokolü (`AGENTS.md`, `.agents/skills/github-handoff/SKILL.md`, `HANDOFF.md`):** `AGENTS.md` tek doğruluk kaynağı olarak güncellendi (SBB Kamu İlan, `pdf-criteria.ts`, `official-link.ts`, `kpss_archive_summary.json`, `scripts/pdf-extract.ts`, `scripts/sync-remote.ts`, Edge/bundle disiplinleri, 44px mobil hedef, `npx tsc --noEmit` doğrulama adımı ve Cross-Agent Entrypoints haritası eklendi; 1-9. satır Next.js bloğu korundu). `SKILL.md` içindeki `handoff-snapshot.sh` yolu düzeltildi.

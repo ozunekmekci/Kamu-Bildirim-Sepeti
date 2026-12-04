@@ -31,10 +31,19 @@ export function resolveVerifiedSourceUrl(source: AnnouncementSource, url: string
  * Resolves the safest clickable official announcement URL without triggering SBB external-Referer 404s.
  */
 export function resolveOfficialLink(
-  announcement: Pick<Announcement, 'source' | 'sourceUrl'> & {
+  announcement: Pick<Announcement, 'source' | 'sourceUrl' | 'cancellationUrl'> & {
     verifiedSources?: VerifiedSourceRef[];
   },
 ): ResolvedOfficialLink {
+  if (announcement.cancellationUrl) {
+    return {
+      href: announcement.cancellationUrl,
+      label: 'Resmî İptal Duyurusunu Aç',
+      isPortalFallback: false,
+      helperNote: null,
+    };
+  }
+
   if (announcement.source === 'sbb' && isSbbRefererProtectedUrl(announcement.sourceUrl)) {
     const directAlternative = (announcement.verifiedSources ?? []).find(
       (ref) =>

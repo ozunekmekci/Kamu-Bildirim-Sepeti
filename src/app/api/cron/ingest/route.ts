@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { withApplicationStatus } from '@/modules/announcements/application-status';
 import type {
   Announcement,
   AnnouncementPosition,
@@ -151,7 +152,8 @@ export async function POST(request: Request) {
   const expiredCount = await db.markExpiredAnnouncements();
 
   const alertCandidates = incomingItems.filter(
-    (item) => !existingIds.has(item.id) && (item.noticeType ?? 'ilan') === 'ilan',
+    (item) => !existingIds.has(item.id) && (item.noticeType ?? 'ilan') === 'ilan' &&
+      !withApplicationStatus(item).cancellationUrl,
   );
 
   const emailAdapter = createEmailAdapter();

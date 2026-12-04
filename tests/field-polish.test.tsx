@@ -7,6 +7,7 @@ import PublicInsightsClient from '@/components/PublicInsightsClient';
 import { GET as getAnnouncementsHandler } from '@/app/api/announcements/route';
 import { GET as getSyncStatusHandler } from '@/app/api/sync/status/route';
 import { parseSbbKamuIlanHtml } from '@/modules/announcements/connectors';
+import { resolveOfficialLink } from '@/modules/announcements/official-link';
 import type { Announcement } from '@/modules/announcements/types';
 import { resetMemoryDb } from '@/modules/db';
 
@@ -148,6 +149,67 @@ describe('Field Polish: SBB summary formatting, API alignment, live Analiz count
     expect(statusBody.checkpoints.find((c) => c.source === 'sbb')?.activeCount).toBe(2);
   });
 
+  it('lists existing future applications separately and opens them at midnight in Türkiye', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-20T20:59:59Z'));
+      const db = dbRef.current!;
+      const sbb = makeAnnouncement({
+        publishedAt: '2026-12-21',
+        deadlineAt: '2026-12-23',
+      });
+      const kariyer = makeAnnouncement({
+        id: 'kariyer-sample',
+        externalId: 'KARIYER-SAMPLE',
+        source: 'kariyer_kapisi',
+        publishedAt: '2026-12-22',
+        deadlineAt: '2026-12-24',
+      });
+      await db.upsertAnnouncements([sbb, kariyer]);
+
+      const readFeed = async (status: string) => {
+        const response = await getAnnouncementsHandler(
+          new Request(`http://localhost/api/announcements?status=${status}`),
+        );
+        return response.json();
+      };
+      expect(await readFeed('yaklasan')).toMatchObject({
+        items: [{ id: sbb.id, status: 'yaklasan' }, { id: kariyer.id, status: 'yaklasan' }],
+        openTotal: 0,
+        upcomingTotal: 2,
+        closedTotal: 0,
+      });
+      expect((await readFeed('acik')).items).toEqual([]);
+      expect((await readFeed('kapali')).items).toEqual([]);
+      expect(await db.getAnnouncementById(sbb.id)).toMatchObject({ status: 'yaklasan' });
+
+      vi.setSystemTime(new Date('2026-12-20T21:00:00Z'));
+      expect(await readFeed('acik')).toMatchObject({
+        items: [{ id: sbb.id, status: 'acik' }], openTotal: 1, upcomingTotal: 1,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps both official copies of the cancelled Bozköy recruitment out of the open and upcoming counts', async () => {
+    const db = dbRef.current!;
+    await db.upsertAnnouncements([
+      makeAnnouncement({ id: 'sbb-19e513b2ca14a4ca', publishedAt: '2026-12-21', deadlineAt: '2026-12-23' }),
+      makeAnnouncement({
+        id: 'iskur-b727b9192671a043', externalId: 'ISKUR-BOZKOY', source: 'iskur',
+        publishedAt: '2026-11-27', deadlineAt: '2026-12-23', applyUrl: 'https://www.bozkoy.bel.tr/',
+      }),
+    ]);
+    const response = await getAnnouncementsHandler(new Request('http://localhost/api/announcements?status=kapali'));
+    const body = await response.json();
+    expect(body).toMatchObject({ openTotal: 0, upcomingTotal: 0, closedTotal: 2, total: 2 });
+    for (const item of body.items as Announcement[]) {
+      expect(item).toMatchObject({ status: 'kapali', applyUrl: null });
+      expect(resolveOfficialLink(item).href).toBe('https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/2026/11/20261127-4-2.pdf');
+    }
+  });
+
   it('updates PublicInsightsClient open/total cards from /api/sync/status liveSummary', async () => {
     vi.stubGlobal(
       'fetch',
@@ -239,5 +301,30 @@ describe('Field Polish: SBB summary formatting, API alignment, live Analiz count
       },
       { timeout: 2000 }
     );
+  });
+
+  it('renders the upcoming start date and reloads the open tab after a short upcoming result', async () => {
+    const open = makeAnnouncement({ title: 'Açık örnek ilan' });
+    const upcoming = makeAnnouncement({
+      id: 'bozkoy', title: '1 İTFAİYE ERİ ALACAK', status: 'yaklasan',
+      publishedAt: '2026-12-21', deadlineAt: '2026-12-23',
+    });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.startsWith('/api/announcements?')) return Response.json({});
+      const isUpcoming = url.includes('status=yaklasan');
+      return Response.json({
+        items: [isUpcoming ? upcoming : open], total: isUpcoming ? 1 : 16,
+        openTotal: 15, upcomingTotal: 1, closedTotal: 0, limited: !isUpcoming, limit: 15,
+      });
+    }));
+
+    render(<AnnouncementFeed initialAnnouncements={[open]} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Yaklaşan İlanlar (1)' }));
+    expect(await screen.findByText('Başvuru başlangıcı 21 Aralık 2026')).toBeInTheDocument();
+    expect(screen.getByText('Son başvuru 2026-12-23')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Açık İlanlar (15)' }));
+    expect(await screen.findByText('Açık örnek ilan')).toBeInTheDocument();
   });
 });

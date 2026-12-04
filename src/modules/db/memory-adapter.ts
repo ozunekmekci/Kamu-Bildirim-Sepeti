@@ -3,6 +3,7 @@ import {
   classifyAnnouncement,
   filterAnnouncements,
 } from '@/modules/announcements';
+import { withApplicationStatus } from '@/modules/announcements/application-status';
 import type {
   Announcement,
   AnnouncementPosition,
@@ -335,7 +336,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
 
   async listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]> {
     const all = Array.from(this.announcements.values()).map((item) => {
-      const cloned = cloneAnnouncement(item);
+      const cloned = withApplicationStatus(cloneAnnouncement(item));
       const positions = (this.positionsByAnnouncement.get(item.id) ?? []).map(clonePosition);
       return {
         ...cloned,
@@ -360,7 +361,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   async getAnnouncementById(id: string): Promise<Announcement | null> {
     const found = this.announcements.get(id);
     if (!found) return null;
-    const cloned = cloneAnnouncement(found);
+    const cloned = withApplicationStatus(cloneAnnouncement(found));
     const positions = (this.positionsByAnnouncement.get(id) ?? []).map(clonePosition);
     return {
       ...cloned,
@@ -416,11 +417,15 @@ export class MemoryDbAdapter implements DatabaseAdapter {
         }
         this.announcements.set(existingByExt.id, {
           ...cloned,
+          status: cloned.status === 'yaklasan' ? 'acik' : cloned.status,
           id: existingByExt.id,
         });
         updated += 1;
       } else {
-        this.announcements.set(item.id, cloneAnnouncement(item));
+        this.announcements.set(item.id, cloneAnnouncement({
+          ...item,
+          status: item.status === 'yaklasan' ? 'acik' : item.status,
+        }));
         inserted += 1;
       }
     }
@@ -543,7 +548,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       if (announcement) {
         results.push({
           savedAt: record.createdAt,
-          announcement: cloneAnnouncement(announcement),
+          announcement: withApplicationStatus(cloneAnnouncement(announcement)),
         });
       }
     }

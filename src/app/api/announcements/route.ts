@@ -16,7 +16,7 @@ import { getAuthenticatedUser, getSessionTokenFromRequest } from '@/modules/iden
 
 export const dynamic = 'force-dynamic';
 
-const VALID_STATUSES = new Set(['acik', 'kapali', 'hepsi']);
+const VALID_STATUSES = new Set(['acik', 'yaklasan', 'kapali', 'hepsi']);
 const VALID_CATEGORIES = new Set(['atama', 'personel_alimi', 'gorevlendirme', 'hepsi']);
 const VALID_SOURCES = new Set([
   'kariyer_kapisi',
@@ -182,22 +182,17 @@ export async function GET(request: Request) {
   ]);
 
   const allItems = filterAnnouncements(baseItems, filter);
+  const facets = getAnnouncementFacets(baseItems);
   const liveOpenBySource: Record<string, number> = {};
-  let openTotal = 0;
-  let closedTotal = 0;
   for (const item of baseItems) {
     if (item.status === 'acik') {
-      openTotal += 1;
       liveOpenBySource[item.source] = (liveOpenBySource[item.source] ?? 0) + 1;
-    } else {
-      closedTotal += 1;
     }
   }
 
-  const alignedCheckpoints = checkpoints.map((cp) => {
-    const liveOpen = liveOpenBySource[cp.source] ?? 0;
-    return liveOpen > 0 ? { ...cp, activeCount: liveOpen } : cp;
-  });
+  const alignedCheckpoints = checkpoints.map((cp) => ({
+    ...cp, activeCount: liveOpenBySource[cp.source] ?? 0,
+  }));
 
   const statusScoped =
     filter.status && filter.status !== 'hepsi'
@@ -205,6 +200,12 @@ export async function GET(request: Request) {
       : baseItems;
 
   const limit = entitlements.maxVisibleAnnouncements;
+  if (filter.status === 'yaklasan') {
+    allItems.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
+  } else if (limit !== null && (!filter.status || filter.status === 'hepsi')) {
+    // The default feed opens on the active tab, so reserve its visible quota for open listings.
+    allItems.sort((a, b) => Number(b.status === 'acik') - Number(a.status === 'acik'));
+  }
   const visible = limit !== null ? allItems.slice(0, limit) : allItems;
   const items = visible.map(({ positions, ...rest }) => ({
     ...rest,
@@ -221,12 +222,13 @@ export async function GET(request: Request) {
     {
       items,
       total: allItems.length,
-      openTotal,
-      closedTotal,
+      openTotal: facets.statuses.acik,
+      upcomingTotal: facets.statuses.yaklasan,
+      closedTotal: facets.statuses.kapali,
       limited: limit !== null && allItems.length > limit,
       limit,
       plan: entitlements.plan,
-      facets: getAnnouncementFacets(baseItems),
+      facets,
       categoryCounts: buildCategoryCounts(statusScoped),
       freshness: {
         lastCheckedAt,

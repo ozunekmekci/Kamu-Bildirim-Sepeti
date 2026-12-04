@@ -27,6 +27,7 @@ import type {
   AnnouncementCategory,
   AnnouncementPosition,
   AnnouncementSource,
+  AnnouncementStatus,
   EmploymentType,
   ExamType,
   NoticeType,
@@ -37,6 +38,7 @@ import {
   getAnnouncementFacets,
   getDeadlineDaysLeft,
 } from '@/modules/announcements/service';
+import { getApplicationStatusLabel } from '@/modules/announcements/application-status';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
 import type { MatchEvaluation, SavedSearchFilters } from '@/modules/db/types';
 
@@ -125,6 +127,12 @@ const TAXONOMY_TABS: ReadonlyArray<{ key: TaxonomyTabKey; label: string }> = [
   { key: 'askeri_guvenlik', label: 'Askerî & Kolluk' },
 ];
 
+const STATUS_TABS: ReadonlyArray<{ key: AnnouncementStatus; label: string }> = [
+  { key: 'acik', label: 'Açık İlanlar' },
+  { key: 'yaklasan', label: 'Yaklaşan İlanlar' },
+  { key: 'kapali', label: 'Kapalı İlanlar' },
+];
+
 function matchesTaxonomyAndExam(
   item: Announcement,
   taxonomyTab: TaxonomyTabKey,
@@ -183,6 +191,7 @@ export function AnnouncementFeed({
   const [serverFacetsCities, setServerFacetsCities] = useState<string[] | null>(null);
   const [serverStatusTotals, setServerStatusTotals] = useState<{
     acik: number;
+    yaklasan?: number;
     kapali: number;
   } | null>(null);
   const [serverCategoryCounts, setServerCategoryCounts] = useState<{
@@ -203,7 +212,7 @@ export function AnnouncementFeed({
     actionLabel?: string;
   } | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'acik' | 'kapali' | 'matched'>('acik');
+  const [activeTab, setActiveTab] = useState<AnnouncementStatus | 'matched'>('acik');
   const [query, setQuery] = useState<string>('');
   const [category, setCategory] = useState<AnnouncementCategory | 'hepsi'>('hepsi');
   const [source, setSource] = useState<AnnouncementSource | 'hepsi'>('hepsi');
@@ -245,6 +254,7 @@ export function AnnouncementFeed({
         limit?: number | null;
         limitApplied?: number | null;
         openTotal?: number;
+        upcomingTotal?: number;
         closedTotal?: number;
         facets?: { cities?: string[] };
         categoryCounts?: {
@@ -284,7 +294,7 @@ export function AnnouncementFeed({
           typeof annData.openTotal === 'number' &&
           typeof annData.closedTotal === 'number'
         ) {
-          setServerStatusTotals({ acik: annData.openTotal, kapali: annData.closedTotal });
+          setServerStatusTotals({ acik: annData.openTotal, yaklasan: annData.upcomingTotal, kapali: annData.closedTotal });
         }
         if (annData.categoryCounts) {
           setServerCategoryCounts(annData.categoryCounts);
@@ -494,8 +504,9 @@ export function AnnouncementFeed({
 
   const facets = useMemo(() => getAnnouncementFacets(announcements), [announcements]);
   const cityOptions = serverFacetsCities ?? facets.cities;
-  const openTabCount = serverStatusTotals?.acik ?? facets.statuses.acik;
-  const closedTabCount = serverStatusTotals?.kapali ?? facets.statuses.kapali;
+  const activeTabCount = activeTab === 'matched'
+    ? matchedItems.length
+    : serverStatusTotals?.[activeTab] ?? facets.statuses[activeTab];
 
   const statusScopedAnnouncements = useMemo(() => {
     if (activeTab === 'matched') {
@@ -509,7 +520,7 @@ export function AnnouncementFeed({
       const emp = serverCategoryCounts.employmentTypes;
       const ex = serverCategoryCounts.examTypes ?? {};
       return {
-        hepsi: activeTab === 'acik' ? openTabCount : closedTabCount,
+        hepsi: activeTabCount,
         memur_ab: (emp.memur_a ?? 0) + (emp.memur_b ?? 0),
         sozlesmeli_4b: emp.sozlesmeli_4b ?? 0,
         akademik: emp.akademik ?? 0,
@@ -547,7 +558,7 @@ export function AnnouncementFeed({
     }
 
     return counts;
-  }, [statusScopedAnnouncements, activeTab, serverCategoryCounts, openTabCount, closedTabCount]);
+  }, [statusScopedAnnouncements, activeTab, serverCategoryCounts, activeTabCount]);
 
   const parsedMaxKpssScore = useMemo(() => {
     const trimmed = kpssScoreInput.trim();
@@ -613,9 +624,6 @@ export function AnnouncementFeed({
           const list = data.items ?? data.announcements ?? [];
           setAnnouncements(list);
           setTotalAvailable(data.total ?? list.length);
-          const effectiveLimit =
-            data.limitApplied ?? (data.limited ? data.limit ?? null : null);
-          setLimitApplied(effectiveLimit);
           if (data.freshness) {
             setFreshness({
               lastCheckedAt: data.freshness.lastCheckedAt ?? null,
@@ -631,7 +639,7 @@ export function AnnouncementFeed({
             typeof data.openTotal === 'number' &&
             typeof data.closedTotal === 'number'
           ) {
-            setServerStatusTotals({ acik: data.openTotal, kapali: data.closedTotal });
+            setServerStatusTotals({ acik: data.openTotal, yaklasan: data.upcomingTotal, kapali: data.closedTotal });
           }
           if (data.categoryCounts) {
             setServerCategoryCounts(data.categoryCounts);
@@ -675,9 +683,13 @@ export function AnnouncementFeed({
       driverLicense: driverLicense === 'hepsi' ? undefined : driverLicense,
       q: query,
     });
-    return base.filter((item) =>
+    const filtered = base.filter((item) =>
       matchesTaxonomyAndExam(item, taxonomyTab, interviewFreeOnly)
     );
+    if (activeTab === 'yaklasan') {
+      filtered.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
+    }
+    return filtered;
   }, [
     announcements,
     activeTab,
@@ -1019,32 +1031,22 @@ export function AnnouncementFeed({
         <div className="bg-white dark:bg-[#111827] border border-slate-300 dark:border-slate-800 p-3 sm:p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
             <div role="tablist" aria-label="İlan Durumu Sekmeleri" className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'acik'}
-                onClick={() => setActiveTab('acik')}
-                className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold border transition-colors cursor-pointer tabular-nums ${
-                  activeTab === 'acik'
-                    ? 'bg-[#b91c1c] dark:bg-[#dc2626] text-white border-[#b91c1c] dark:border-[#ef4444]'
-                    : 'bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                Açık İlanlar ({openTabCount})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'kapali'}
-                onClick={() => setActiveTab('kapali')}
-                className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold border transition-colors cursor-pointer tabular-nums ${
-                  activeTab === 'kapali'
-                    ? 'bg-[#b91c1c] dark:bg-[#dc2626] text-white border-[#b91c1c] dark:border-[#ef4444]'
-                    : 'bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                Kapalı İlanlar ({closedTabCount})
-              </button>
+              {STATUS_TABS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  onClick={() => setActiveTab(key)}
+                  className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold border transition-colors cursor-pointer tabular-nums ${
+                    activeTab === key
+                      ? 'bg-[#b91c1c] dark:bg-[#dc2626] text-white border-[#b91c1c] dark:border-[#ef4444]'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {label} ({serverStatusTotals?.[key] ?? facets.statuses[key]})
+                </button>
+              ))}
               <button
                 type="button"
                 role="tab"
@@ -1218,15 +1220,17 @@ export function AnnouncementFeed({
               >
                 Sıfırla
               </button>
-              <button
-                type="button"
-                onClick={handleSaveCurrentSearch}
-                disabled={savingSearch}
-                className="flex-1 min-h-[44px] px-3 py-2 border border-[#b91c1c] dark:border-[#ef4444] bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold text-[#b91c1c] dark:text-red-300 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                <BellPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{savingSearch ? 'Kaydediliyor...' : 'Bu Aramayı Alarm Yap'}</span>
-              </button>
+              {activeTab !== 'yaklasan' && (
+                <button
+                  type="button"
+                  onClick={handleSaveCurrentSearch}
+                  disabled={savingSearch}
+                  className="flex-1 min-h-[44px] px-3 py-2 border border-[#b91c1c] dark:border-[#ef4444] bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold text-[#b91c1c] dark:text-red-300 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <BellPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{savingSearch ? 'Kaydediliyor...' : 'Bu Aramayı Alarm Yap'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1650,6 +1654,11 @@ export function AnnouncementFeed({
               )}
 
               <div className="grid grid-cols-2 gap-3 text-xs border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-3">
+                {effectiveDrawerAnnouncement.status === 'yaklasan' && (
+                  <div className="col-span-2 font-semibold text-amber-900 dark:text-amber-200">
+                    {getApplicationStatusLabel(effectiveDrawerAnnouncement)}
+                  </div>
+                )}
                 <div>
                   <span className="text-slate-500 dark:text-slate-400 block">Şehir</span>
                   <strong className="text-slate-900 dark:text-slate-100">
@@ -1789,7 +1798,8 @@ export function AnnouncementFeed({
                   rel="noopener noreferrer"
                   className="flex-1 min-h-[44px] px-4 py-2 border border-[#b91c1c] dark:border-[#ef4444] text-[#b91c1c] dark:text-red-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-red-50 dark:hover:bg-red-950/40"
                 >
-                  <span>Resmî Başvuru / e-Devlet</span>
+                  <span>{effectiveDrawerAnnouncement.status === 'yaklasan'
+                    ? 'Resmî Başvuru Sayfası' : 'Resmî Başvuru / e-Devlet'}</span>
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               )}
@@ -1800,7 +1810,9 @@ export function AnnouncementFeed({
                 className="flex-1 min-h-[44px] px-4 py-2 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <span>
-                  {drawerOfficialLink?.isPortalFallback ? 'SBB Portalında Aç' : 'Resmî Kaynağa Git'}
+                  {effectiveDrawerAnnouncement.cancellationUrl
+                    ? drawerOfficialLink?.label
+                    : drawerOfficialLink?.isPortalFallback ? 'SBB Portalında Aç' : 'Resmî Kaynağa Git'}
                 </span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
@@ -1936,7 +1948,9 @@ function AnnouncementCard({
                   : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
               }`}
             >
-              {item.status === 'acik' ? 'Açık' : 'Kapalı'}
+              {item.status === 'yaklasan' || item.cancellationUrl
+                ? getApplicationStatusLabel(item)
+                : item.status === 'acik' ? 'Açık' : 'Kapalı'}
             </span>
             {positionsCount > 0 && (
               <span className="px-2 py-0.5 border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 tabular-nums">
@@ -2019,7 +2033,7 @@ function AnnouncementCard({
             >
               <Clock className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#ef4444]" aria-hidden="true" />
               <span>
-                {item.deadlineAt} ({countdownText})
+                {item.status === 'yaklasan' ? `Son başvuru ${item.deadlineAt}` : `${item.deadlineAt} (${countdownText})`}
               </span>
             </span>
           </div>
