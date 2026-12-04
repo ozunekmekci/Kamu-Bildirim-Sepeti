@@ -28,7 +28,8 @@ jobs:
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/kbs-xcode/Build/Products/Release-iphoneos/KamuBildirimSepeti.app"
-          xcrun lipo -verify_arch arm64 "$app/KamuBildirimSepeti"
+          xcrun lipo "$app/KamuBildirimSepeti" -verify_arch arm64
+          xcrun lipo -archs "$app/KamuBildirimSepeti"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
           mkdir -p "$RUNNER_TEMP/kbs-ipa/Payload" "$RUNNER_TEMP/kbs-artifacts"
           ditto "$app" "$RUNNER_TEMP/kbs-ipa/Payload/KamuBildirimSepeti.app"
