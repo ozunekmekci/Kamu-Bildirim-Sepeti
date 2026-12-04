@@ -1,19 +1,37 @@
 import SwiftUI
 
+enum AppTab: Hashable {
+    case feed
+    case saved
+    case account
+}
+
 @main
 @MainActor
 struct KamuBildirimSepetiApp: App {
     @StateObject private var account = AccountStore()
+    @State private var selectedTab: AppTab = .feed
 
     var body: some Scene {
         WindowGroup {
-            TabView {
-                NavigationStack { FeedView() }
-                    .tabItem { Label("İlanlar", systemImage: "list.bullet.rectangle") }
-                NavigationStack { SavedView() }
-                    .tabItem { Label("Kayıtlı", systemImage: "bookmark") }
-                NavigationStack { AccountView() }
-                    .tabItem { Label("Hesap", systemImage: "person.crop.circle") }
+            TabView(selection: $selectedTab) {
+                NavigationStack {
+                    FeedView(onOpenAccount: { selectedTab = .account })
+                }
+                .tabItem { Label("İlanlar", systemImage: "list.bullet.rectangle") }
+                .tag(AppTab.feed)
+
+                NavigationStack {
+                    SavedView(onOpenAccount: { selectedTab = .account })
+                }
+                .tabItem { Label("Kayıtlı", systemImage: "bookmark") }
+                .tag(AppTab.saved)
+
+                NavigationStack {
+                    AccountView()
+                }
+                .tabItem { Label("Hesap", systemImage: "person.crop.circle") }
+                .tag(AppTab.account)
             }
             .environmentObject(account)
             .tint(.accentColor)
@@ -54,7 +72,8 @@ struct LoadingFailure: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Tekrar dene", action: retry).buttonStyle(.bordered)
+            Button("Tekrar dene", action: retry)
+                .buttonStyle(.borderedProminent)
         }
     }
 }

@@ -81,7 +81,17 @@ struct SavedChange: Encodable { let announcementId: String }
 struct SaveResponse: Decodable { let saved: SavedReceipt }
 struct SavedReceipt: Decodable { let announcementId: String }
 struct RemoveResponse: Decodable { let removed: Bool }
-struct FeedResponse: Decodable { let items: [Announcement] }
+
+struct FeedResponse: Decodable {
+    let items: [Announcement]
+    let total: Int?
+    let openTotal: Int?
+    let upcomingTotal: Int?
+    let closedTotal: Int?
+    let limited: Bool?
+    let limit: Int?
+}
+
 struct SavedResponse: Decodable { let items: [SavedEntry] }
 struct SavedEntry: Decodable, Identifiable {
     let announcement: Announcement
@@ -125,14 +135,148 @@ struct Announcement: Decodable, Identifiable {
     let deadlineAt: String
     let summary: String
     let quota: Int?
+    let employmentType: String?
+    let examType: String?
+    let noticeType: String?
+    let positionsCount: Int?
     let cancellationUrl: String?
     let verifiedSources: [VerifiedSource]?
     let criteria: Criteria?
+
+    private static let trTimeZone = TimeZone(identifier: "Europe/Istanbul") ?? .current
+    private static let trLocale = Locale(identifier: "tr_TR")
+
+    private static let isoDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = trTimeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static let fullDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = trLocale
+        formatter.timeZone = trTimeZone
+        formatter.dateFormat = "d MMM yyyy"
+        return formatter
+    }()
+
+    private static let shortDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = trLocale
+        formatter.timeZone = trTimeZone
+        formatter.dateFormat = "d MMM"
+        return formatter
+    }()
+
+    private static func parseDay(_ raw: String) -> Date? {
+        let prefix = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10))
+        guard prefix.count == 10 else { return nil }
+        return isoDayFormatter.date(from: prefix)
+    }
+
+    var formattedPublished: String {
+        guard let date = Self.parseDay(publishedAt) else { return publishedAt }
+        return Self.fullDateFormatter.string(from: date)
+    }
+
+    var formattedDeadline: String {
+        guard let date = Self.parseDay(deadlineAt) else { return deadlineAt }
+        return Self.fullDateFormatter.string(from: date)
+    }
+
+    var shortDeadline: String {
+        guard let date = Self.parseDay(deadlineAt) else { return deadlineAt }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = Self.trTimeZone
+        let currentYear = cal.component(.year, from: Date())
+        let targetYear = cal.component(.year, from: date)
+        return targetYear == currentYear
+            ? Self.shortDateFormatter.string(from: date)
+            : Self.fullDateFormatter.string(from: date)
+    }
+
+    var daysRemaining: Int? {
+        guard status == "acik", cancellationUrl == nil, let deadline = Self.parseDay(deadlineAt) else { return nil }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = Self.trTimeZone
+        let today = cal.startOfDay(for: Date())
+        let target = cal.startOfDay(for: deadline)
+        return cal.dateComponents([.day], from: today, to: target).day
+    }
+
+    var deadlineBadge: (text: String, urgent: Bool)? {
+        if cancellationUrl != nil { return ("İptal", true) }
+        if status == "yaklasan" { return ("Yaklaşan", false) }
+        if status == "kapali" { return ("Kapalı", false) }
+        if let days = daysRemaining {
+            if days <= 0 { return ("Bugün son", true) }
+            if days == 1 { return ("Yarın son", true) }
+            if days <= 3 { return ("\(days) gün", true) }
+            if days <= 7 { return ("\(days) gün", false) }
+        }
+        let short = shortDeadline.trimmingCharacters(in: .whitespacesAndNewlines)
+        return short.isEmpty ? nil : (short, false)
+    }
 
     var statusLabel: String {
         if cancellationUrl != nil { return "İptal edildi" }
         if status == "yaklasan" { return "Yaklaşan" }
         return status == "acik" ? "Açık" : "Kapalı"
+    }
+
+    var employmentLabel: String? {
+        switch employmentType {
+        case "memur_a": "Memur A"
+        case "memur_b": "Memur B"
+        case "sozlesmeli_4b": "Sözleşmeli 4/B"
+        case "akademik": "Akademik"
+        case "isci": "Kamu İşçi"
+        case "askeri_guvenlik": "Askerî & Kolluk"
+        default: nil
+        }
+    }
+
+    var examLabel: String? {
+        switch examType {
+        case "kpss_only": "Mülakatsız (KPSS)"
+        case "oral_exam": "Sözlü sınav"
+        case "written_and_oral": "Yazılı + Sözlü"
+        case "practice_exam": "Uygulamalı sınav"
+        default: nil
+        }
+    }
+
+    var isInterviewFree: Bool { examType == "kpss_only" }
+    var isCorrection: Bool { noticeType == "duzeltme" }
+
+    var kpssScoreBadge: String? {
+        guard let min = criteria?.minKpssScore, min > 0 else { return nil }
+        let formatted = min.truncatingRemainder(dividingBy: 1) == 0
+            ? String(Int(min))
+            : min.formatted(.number.precision(.fractionLength(0...2)))
+        if let firstType = criteria?.kpssScoreTypes?.first, !firstType.isEmpty {
+            return "\(firstType) \(formatted)+"
+        }
+        return "KPSS \(formatted)+"
+    }
+
+    var shareURL: URL {
+        Portal.baseURL.appendingPathComponent("ilan").appendingPathComponent(id)
+    }
+
+    var isSbbPortalFallback: Bool {
+        guard cancellationUrl == nil, source == "sbb", let url = Self.webURL(sourceUrl), Self.isProtectedSBB(url) else {
+            return false
+        }
+        let hasAlternative = verifiedSources?.filter { $0.source != "sbb" }
+            .compactMap { Self.webURL($0.url) }
+            .contains { !Self.isProtectedSBB($0) } ?? false
+        return !hasAlternative
     }
 
     var officialLink: (label: String, url: URL)? {
@@ -163,7 +307,29 @@ struct Announcement: Decodable, Identifiable {
 }
 
 struct VerifiedSource: Decodable { let source: String; let url: String }
-struct Criteria: Decodable { let summaryLines: [String]?; let requirementsReviewed: Bool? }
+
+struct Criteria: Decodable {
+    let summaryLines: [String]?
+    let requirementsReviewed: Bool?
+    let minKpssScore: Double?
+    let kpssScoreTypes: [String]?
+    let educationLevels: [String]?
+    let driverLicenses: [String]?
+    let departments: [String]?
+    let maxAge: Int?
+
+    var educationLabels: [String] {
+        (educationLevels ?? []).map { level in
+            switch level {
+            case "lisans": "Lisans"
+            case "onlisans": "Ön lisans"
+            case "ortaogretim": "Ortaöğretim"
+            default: level
+            }
+        }
+    }
+}
+
 struct Position: Decodable, Identifiable {
     let id: String
     let title: String
@@ -171,12 +337,14 @@ struct Position: Decodable, Identifiable {
     let quota: Int?
     let requirementsSummary: String
 }
+
 struct Match: Decodable {
     let eligible: Bool
     let matchedReasons: [String]
     let missingReasons: [String]
     let unknownReasons: [String]
 }
+
 struct DetailResponse: Decodable {
     let announcement: Announcement
     let positions: [Position]
