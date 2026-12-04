@@ -62,6 +62,8 @@ describe('Kamu Bildirim Sepeti Phase 9 Analiz & Kaynak UI Tests', () => {
                   bodyHash: null,
                   lastCheckedAt: freshIso,
                   lastChangedAt: null,
+                  lastSuccessfulFetchAt: freshIso,
+                  lastSuccessfulIngestAt: freshIso,
                   activeCount: 42,
                   lastError: null,
                 },
@@ -92,6 +94,8 @@ describe('Kamu Bildirim Sepeti Phase 9 Analiz & Kaynak UI Tests', () => {
                   bodyHash: null,
                   lastCheckedAt: freshIso,
                   lastChangedAt: null,
+                  lastSuccessfulFetchAt: staleIso,
+                  lastSuccessfulIngestAt: staleIso,
                   activeCount: 11,
                   lastError: null,
                 },
@@ -114,12 +118,14 @@ describe('Kamu Bildirim Sepeti Phase 9 Analiz & Kaynak UI Tests', () => {
     expect(screen.getByText(/19 aktif ilan/i)).toBeInTheDocument();
     expect(screen.getByText(/7 aktif ilan/i)).toBeInTheDocument();
     expect(screen.getByText(/11 aktif ilan/i)).toBeInTheDocument();
-    expect(screen.getAllByText('Sağlıklı')).toHaveLength(2);
-    expect(screen.getAllByText('Uyarı')).toHaveLength(2);
+    expect(screen.getAllByText('Sağlıklı')).toHaveLength(1);
+    expect(screen.getAllByText('Uyarı')).toHaveLength(3);
     expect(
       screen.getByText(/HTTP 503 servis geçici olarak yanıt vermedi/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/Son kontrol 60 dakikadan eski/i)).toBeInTheDocument();
+    expect(screen.getByText(/Başarılı çekim veya aktarım 60 dakikadan eski/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Son başarılı aktarım/i)).toHaveLength(4);
   });
 
   it('renders honest error state when /api/sync/status returns HTTP 500', async () => {

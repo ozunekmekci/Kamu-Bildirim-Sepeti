@@ -423,6 +423,7 @@ export async function fetchKariyerKapisiApi(
         lastModified: res.headers.get('last-modified'),
         bodyHash,
         lastCheckedAt: nowIso,
+        lastSuccessfulFetchAt: new Date().toISOString(),
         lastChangedAt: changed
           ? nowIso
           : options?.previousCheckpoint?.lastChangedAt ?? nowIso,
@@ -470,6 +471,7 @@ export async function fetchKariyerKapisiApi(
           lastModified: rssRes.headers.get('last-modified'),
           bodyHash,
           lastCheckedAt: nowIso,
+          lastSuccessfulFetchAt: new Date().toISOString(),
           lastChangedAt: changed
             ? nowIso
             : options?.previousCheckpoint?.lastChangedAt ?? nowIso,
@@ -965,6 +967,9 @@ async function fetchSbbKamuIlan(
       ...item,
       lastSeenAt: nowIso,
     }));
+    if (items.length === 0) {
+      throw new Error('SBB sayfasından doğrulanabilir ilan çıkarılamadı.');
+    }
     const bodyHash = computeContentHash(html);
     const changed = options?.previousCheckpoint?.bodyHash !== bodyHash;
     return {
@@ -976,6 +981,7 @@ async function fetchSbbKamuIlan(
         lastModified: res.headers.get('last-modified'),
         bodyHash,
         lastCheckedAt: nowIso,
+        lastSuccessfulFetchAt: new Date().toISOString(),
         lastChangedAt: changed
           ? nowIso
           : options?.previousCheckpoint?.lastChangedAt ?? nowIso,
@@ -1282,6 +1288,7 @@ export async function fetchIskurKamuMemur(
         lastModified: mapRes.headers.get('last-modified'),
         bodyHash,
         lastCheckedAt: nowIso,
+        lastSuccessfulFetchAt: cityErrors.length === 0 ? new Date().toISOString() : null,
         lastChangedAt: changed
           ? nowIso
           : options?.previousCheckpoint?.lastChangedAt ?? nowIso,
@@ -1389,6 +1396,7 @@ async function fetchResmiGazeteRecruitment(
         lastModified: res.headers.get('last-modified'),
         bodyHash,
         lastCheckedAt: nowIso,
+        lastSuccessfulFetchAt: new Date().toISOString(),
         lastChangedAt: changed
           ? nowIso
           : options?.previousCheckpoint?.lastChangedAt ?? nowIso,

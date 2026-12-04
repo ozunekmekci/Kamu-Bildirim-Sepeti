@@ -89,7 +89,7 @@ describe('Phase 7 DB migrations, adapters, staged sync, matching v2, and API rou
     vi.unstubAllEnvs();
   });
 
-  it('applies SQLite migrations 0001..0004 cleanly with foreign_key_check=[] and cascade deletes', () => {
+  it('applies SQLite migrations through 0005 with foreign keys and freshness columns', () => {
     const migrationsDir = join(process.cwd(), 'migrations');
     const pythonScript = `
 import json, pathlib, sqlite3, sys
@@ -112,6 +112,8 @@ assert not missing, f"Missing columns: {missing}"
 
 tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()}
 assert {"announcement_positions", "source_checkpoints", "saved_searches"} <= tables
+checkpoint_cols = {r[1] for r in conn.execute("PRAGMA table_info(source_checkpoints);")}
+assert {"last_successful_fetch_at", "last_successful_ingest_at"} <= checkpoint_cols
 
 conn.execute("""
     INSERT INTO users (id, email, password_hash, accepted_terms_at, accepted_privacy_at, created_at, updated_at)
@@ -974,10 +976,12 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
               bodyHash: 'h123',
               lastCheckedAt: '2026-11-26T19:45:00.000Z',
               lastChangedAt: '2026-11-26T19:45:00.000Z',
+              lastSuccessfulFetchAt: '2026-11-26T19:45:03.000Z',
               activeCount: 1,
               lastError: null,
             },
           ],
+          sourceErrors: [{ source: 'sbb', message: 'HTTP 403' }],
           triggeredBy: 'github_actions_sync_remote',
         }),
       }),
@@ -988,6 +992,8 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
     expect(okJson.inserted).toBe(1);
     expect(okJson.positionsSaved).toBe(1);
     expect(okJson.syncRun.triggeredBy).toBe('github_actions_sync_remote');
+    expect(okJson.syncRun.status).toBe('partial');
+    expect(JSON.parse(okJson.syncRun.errorsJson)).toEqual([{ source: 'sbb', message: 'HTTP 403' }]);
 
     const stored = await db.getAnnouncementById('ingest-item-1');
     expect(stored?.positions).toHaveLength(1);
@@ -995,5 +1001,33 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
 
     const cp = await db.getSourceCheckpoint('kariyer_kapisi');
     expect(cp?.etag).toBe('"ingest-etag"');
+    expect(cp?.lastSuccessfulFetchAt).toBe('2026-11-26T19:45:03.000Z');
+    expect(cp?.lastSuccessfulIngestAt).toBeTruthy();
+
+    const failedRes = await cronIngestHandler(new Request('http://localhost/api/cron/ingest', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer super-ingest-secret' },
+      body: JSON.stringify({
+        items: [],
+        checkpoints: [{
+          ...cp, lastCheckedAt: '2026-11-26T19:50:00.000Z',
+          lastSuccessfulFetchAt: null, lastError: 'HTTP 403',
+        }],
+        sourceErrors: [{ source: 'kariyer_kapisi', message: 'HTTP 403' }],
+      }),
+    }));
+    expect(failedRes.status).toBe(200);
+    const failed = await failedRes.json();
+    expect(failed.syncRun.status).toBe('error');
+    expect(JSON.parse(failed.syncRun.errorsJson)).toEqual([
+      { source: 'kariyer_kapisi', message: 'HTTP 403' },
+    ]);
+    await db.upsertSourceCheckpoint({ ...cp!, lastSuccessfulFetchAt: '2026-11-26T19:45:04.000Z' });
+    expect(await db.getSourceCheckpoint('kariyer_kapisi')).toMatchObject({
+      lastCheckedAt: '2026-11-26T19:50:00.000Z',
+      lastError: 'HTTP 403',
+      lastSuccessfulFetchAt: '2026-11-26T19:45:04.000Z',
+      lastSuccessfulIngestAt: cp?.lastSuccessfulIngestAt,
+    });
   });
 });

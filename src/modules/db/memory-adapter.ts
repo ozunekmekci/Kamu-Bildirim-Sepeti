@@ -43,6 +43,11 @@ function clonePosition(pos: AnnouncementPosition): AnnouncementPosition {
   };
 }
 
+function latestCheckpointTime(previous?: string | null, current?: string | null): string | null {
+  if (!current) return previous ?? null;
+  return previous && previous > current ? previous : current;
+}
+
 function cloneAnnouncement(item: Announcement): Announcement {
   const cls =
     item.employmentType && item.noticeType && item.examType
@@ -465,7 +470,15 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   }
 
   async upsertSourceCheckpoint(cp: SourceCheckpoint): Promise<SourceCheckpoint> {
-    const copy = { ...cp };
+    const previous = this.sourceCheckpoints.get(cp.source);
+    const latest = previous && previous.lastCheckedAt > cp.lastCheckedAt ? previous : cp;
+    const copy = {
+      ...latest,
+      bodyHash: latest.bodyHash ?? previous?.bodyHash ?? null,
+      lastChangedAt: latest.lastChangedAt ?? previous?.lastChangedAt ?? null,
+      lastSuccessfulFetchAt: latestCheckpointTime(previous?.lastSuccessfulFetchAt, cp.lastSuccessfulFetchAt),
+      lastSuccessfulIngestAt: latestCheckpointTime(previous?.lastSuccessfulIngestAt, cp.lastSuccessfulIngestAt),
+    };
     this.sourceCheckpoints.set(copy.source, copy);
     return { ...copy };
   }

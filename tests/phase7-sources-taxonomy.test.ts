@@ -596,7 +596,18 @@ describe('Phase 7 live official connectors', () => {
     expect(result.rawCount).toBe(3); // 1 KK + 1 SBB + 1 filtered RG (AYM dropped!)
     expect(result.dedupedCount).toBe(2); // KK + SBB merged!
     expect(result.sourceCheckpoints).toHaveLength(4);
+    expect(result.sourceCheckpoints.every((checkpoint) => checkpoint.lastSuccessfulFetchAt)).toBe(true);
     const rekabet = result.items.find((i) => i.institution.includes('REKABET KURUMU'));
     expect(rekabet?.verifiedSources?.map((s) => s.source)).toEqual(['kariyer_kapisi', 'sbb']);
+
+    const afterInvalidSbb = await fetchAllOfficialSourcesV2(async (input, init) =>
+      String(input).includes('kamuilan.sbb.gov.tr')
+        ? new Response('<html><body>Geçici servis sayfası</body></html>')
+        : mockFetch(input, init),
+    );
+    expect(afterInvalidSbb.sourceCheckpoints.find((cp) => cp.source === 'sbb')).toMatchObject({
+      lastError: 'SBB sayfasından doğrulanabilir ilan çıkarılamadı.',
+    });
+    expect(afterInvalidSbb.sourceCheckpoints.find((cp) => cp.source === 'sbb')?.lastSuccessfulFetchAt).toBeFalsy();
   });
 });

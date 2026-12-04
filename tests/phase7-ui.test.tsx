@@ -212,6 +212,7 @@ describe('Kamu Bildirim Sepeti Phase 7 Premium UI Tests', () => {
                     bodyHash: null,
                     lastCheckedAt: '2026-11-26T16:15:00.000Z',
                     lastChangedAt: null,
+                    lastSuccessfulIngestAt: '2026-11-26T16:15:10.000Z',
                     activeCount: 12,
                     lastError: null,
                   },
@@ -223,7 +224,7 @@ describe('Kamu Bildirim Sepeti Phase 7 Premium UI Tests', () => {
                     lastCheckedAt: '2026-11-26T16:15:00.000Z',
                     lastChangedAt: null,
                     activeCount: 8,
-                    lastError: null,
+                    lastError: 'HTTP 403',
                   },
                 ],
               },
@@ -238,10 +239,10 @@ describe('Kamu Bildirim Sepeti Phase 7 Premium UI Tests', () => {
     render(<AnnouncementFeed initialAnnouncements={SAMPLE_ANNOUNCEMENTS} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/5 dk otomatik senkronizasyon/i)).toBeInTheDocument();
+      expect(screen.getByText(/planlanan kontrol aralığı 5 dk/i)).toBeInTheDocument();
     });
     expect(screen.getByText(/Kariyer Kapısı: 12/i)).toBeInTheDocument();
-    expect(screen.getByText(/SBB Kamu İlan: 8/i)).toBeInTheDocument();
+    expect(screen.getByText(/SBB Kamu İlan: 8 · Kaynak uyarısı/i)).toBeInTheDocument();
     expect(screen.getByText(/Kariyer Kapısı \+ SBB Kamu İlan/i)).toBeInTheDocument();
     expect(screen.getByText(/İptal İlanı/i)).toBeInTheDocument();
     expect(screen.getByText(/2 Alt Kadro/i)).toBeInTheDocument();

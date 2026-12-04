@@ -1,7 +1,14 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
 **Son Güncelleme:** 2026-12-04  
-**Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği denetimi
+**Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
+
+## Aday Takip Akışı ve Kaynak Ölçümleri
+
+- [Yol haritası](ROADMAP.md#adayın-takip-akışı), adayın profilinden kadro bazında gerekçeli eşleşmeye ve tekrar denenebilir Web Push teslimine giden aşamaları tanımlıyor.
+- `0005_source_freshness.sql`, kaynak başına son başarılı çekim ve aktarım zamanlarını tutuyor. İki aktarım yolu da bu zamanları `/api/sync/status` üzerinden gösteriyor. Kaynak hatası son başarılı zamanları koruyor. Daha eski deneme sonradan gelirse en yeni deneme durumu korunuyor. Önceki sürümde ölçülmeyen zamanlar boş kalıyor.
+- SBB'de HTTP 200 ile gelen ve sonuç çıkarılamayan sayfa kaynak hatası olarak kaydediliyor. Uzak aktarım kaynak hatalarını kısmi başarı veya hata olarak kaydediyor. Ana akış planlanan kontrol aralığını, `/analiz#kaynak-durumu` son denemeyi ve doğrulanan zamanları gösteriyor.
+- Yerel D1 ve Worker ile başarılı, kısmi başarısız ve sırası bozulmuş aktarım senaryoları doğrulandı. 424 test, lint, TypeScript, Next.js ve Worker derlemesi ile Chromium denetimi geçti. Canlı yayın denetimi bekliyor.
 
 ## Kaynak Tazeliği Denetimi (4 Aralık 2026)
 

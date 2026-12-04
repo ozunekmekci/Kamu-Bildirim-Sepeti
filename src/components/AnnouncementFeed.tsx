@@ -999,12 +999,15 @@ export function AnnouncementFeed({
         >
           <div className="flex flex-wrap items-center gap-3 text-slate-700 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-              <RefreshCw className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-              <span>Son kontrol: {formatSyncTimestamp(freshness.lastCheckedAt)}</span>
+              <RefreshCw className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+              <span>Son kontrol denemesi {formatSyncTimestamp(freshness.lastCheckedAt)}</span>
             </span>
             <span className="px-2 py-0.5 border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 tabular-nums">
-              5 dk otomatik senkronizasyon
+              Planlanan kontrol aralığı 5 dk
             </span>
+            <Link href="/analiz#kaynak-durumu" className="min-h-[44px] inline-flex items-center font-semibold underline">
+              Kaynak ayrıntıları
+            </Link>
           </div>
           {freshness.checkpoints.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
@@ -1012,12 +1015,13 @@ export function AnnouncementFeed({
                 <span
                   key={cp.source}
                   className={`px-2 py-0.5 border font-semibold tabular-nums ${
-                    cp.lastError && cp.activeCount === 0
+                    cp.lastError || !cp.lastSuccessfulIngestAt
                       ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
                       : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200'
                   }`}
                 >
                   {getSourceLabel(cp.source)}: {cp.activeCount}
+                  {cp.lastError ? ' · Kaynak uyarısı' : !cp.lastSuccessfulIngestAt ? ' · Aktarım doğrulanmadı' : ''}
                 </span>
               ))}
             </div>

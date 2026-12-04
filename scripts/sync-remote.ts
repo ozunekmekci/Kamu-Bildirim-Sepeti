@@ -421,6 +421,7 @@ export async function runSyncRemote(
           checkpoints: v2.sourceCheckpoints.map((cp) => ({
             source: cp.source,
             activeCount: cp.activeCount,
+            lastSuccessfulFetchAt: cp.lastSuccessfulFetchAt ?? null,
             lastError: cp.lastError,
           })),
         },
@@ -469,6 +470,7 @@ export async function runSyncRemote(
       items: chunkItems,
       positionsByAnnouncementId: chunkPositions,
       checkpoints: isLastChunk ? v2.sourceCheckpoints : [],
+      sourceErrors: isLastChunk ? v2.errors : [],
       triggeredBy: 'github_actions_sync_remote',
     };
 
@@ -514,6 +516,9 @@ export async function runSyncRemote(
         updated: totalUpdated,
         positionsSaved: totalPositionsSaved,
         errorsCount: v2.errors.length,
+        sourceIssues: v2.sourceCheckpoints
+          .filter((cp) => cp.lastError)
+          .map(({ source, lastError }) => ({ source, message: lastError })),
       },
       null,
       2,

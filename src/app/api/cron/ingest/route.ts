@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withApplicationStatus } from '@/modules/announcements/application-status';
+import { saveIngestedSourceCheckpoints } from '@/modules/announcements/service';
 import type {
   Announcement,
   AnnouncementPosition,
@@ -20,6 +21,7 @@ interface IngestRequestPayload {
   items?: unknown;
   positionsByAnnouncementId?: unknown;
   checkpoints?: unknown;
+  sourceErrors?: unknown;
   triggeredBy?: unknown;
 }
 
@@ -140,16 +142,22 @@ export async function POST(request: Request) {
     }
   }
 
-  if (Array.isArray(body.checkpoints)) {
-    for (const rawCp of body.checkpoints) {
-      if (rawCp && typeof rawCp === 'object' && typeof (rawCp as SourceCheckpoint).source === 'string') {
-        await db.upsertSourceCheckpoint(rawCp as SourceCheckpoint);
-      }
+  const checkpoints = (Array.isArray(body.checkpoints) ? body.checkpoints : []).filter(
+    (cp): cp is SourceCheckpoint => Boolean(cp) && typeof cp.source === 'string' &&
+      typeof cp.lastCheckedAt === 'string' && Number.isFinite(Date.parse(cp.lastCheckedAt)),
+  );
+  const sourceErrors: { source: string; message: string }[] = (
+    Array.isArray(body.sourceErrors) ? body.sourceErrors : []
+  ).filter((error) => Boolean(error) && typeof error.source === 'string' && typeof error.message === 'string')
+    .map(({ source, message }) => ({ source, message }));
+  for (const cp of checkpoints) {
+    if (cp.lastError && !sourceErrors.some((error) => error.source === cp.source)) {
+      sourceErrors.push({ source: cp.source, message: cp.lastError });
     }
   }
-
   const pruneRes = await db.pruneNoisyAndDemoProductionRows();
   const expiredCount = await db.markExpiredAnnouncements();
+  await saveIngestedSourceCheckpoints(db, checkpoints);
 
   const alertCandidates = incomingItems.filter(
     (item) => !existingIds.has(item.id) && (item.noticeType ?? 'ilan') === 'ilan' &&
@@ -165,16 +173,22 @@ export async function POST(request: Request) {
 
   const finishedAt = new Date().toISOString();
   const syncedCount = upsertRes.inserted + upsertRes.updated;
+  const hasSuccessfulSource = checkpoints.some((cp) => cp.lastSuccessfulFetchAt || !cp.lastError);
+  const status = sourceErrors.length === 0
+    ? 'success'
+    : incomingItems.length > 0 || hasSuccessfulSource
+      ? 'partial'
+      : 'error';
   const syncRun = await db.recordSyncRun({
     id: generateId(),
     triggeredBy,
     startedAt,
     finishedAt,
-    status: 'success',
+    status,
     syncedCount,
     remindersSent: reminders.sentCount,
     newAlertsSent: newAlerts.sentCount,
-    errorsJson: '[]',
+    errorsJson: JSON.stringify(sourceErrors),
   });
 
   return NextResponse.json(

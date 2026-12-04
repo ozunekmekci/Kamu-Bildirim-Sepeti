@@ -374,6 +374,8 @@ function mapCheckpointRow(row: Record<string, unknown>): SourceCheckpoint {
     bodyHash: row.body_hash != null ? String(row.body_hash) : null,
     lastCheckedAt: String(row.last_checked_at),
     lastChangedAt: row.last_changed_at != null ? String(row.last_changed_at) : null,
+    lastSuccessfulFetchAt: row.last_successful_fetch_at != null ? String(row.last_successful_fetch_at) : null,
+    lastSuccessfulIngestAt: row.last_successful_ingest_at != null ? String(row.last_successful_ingest_at) : null,
     activeCount: Number(row.active_count ?? 0),
     lastError: row.last_error != null ? String(row.last_error) : null,
   };
@@ -1080,20 +1082,24 @@ export class D1Adapter implements DatabaseAdapter {
   }
 
   async upsertSourceCheckpoint(cp: SourceCheckpoint): Promise<SourceCheckpoint> {
-    await this.db
+    const row = await this.db
       .prepare(
         `INSERT INTO source_checkpoints (
           source, etag, last_modified, body_hash,
-          last_checked_at, last_changed_at, active_count, last_error
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          last_checked_at, last_changed_at, active_count, last_error,
+          last_successful_fetch_at, last_successful_ingest_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source) DO UPDATE SET
-          etag = excluded.etag,
-          last_modified = excluded.last_modified,
-          body_hash = excluded.body_hash,
-          last_checked_at = excluded.last_checked_at,
-          last_changed_at = excluded.last_changed_at,
-          active_count = excluded.active_count,
-          last_error = excluded.last_error`,
+          etag = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.etag ELSE etag END,
+          last_modified = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.last_modified ELSE last_modified END,
+          body_hash = CASE WHEN excluded.last_checked_at >= last_checked_at THEN COALESCE(excluded.body_hash, body_hash) ELSE body_hash END,
+          last_changed_at = CASE WHEN excluded.last_checked_at >= last_checked_at THEN COALESCE(excluded.last_changed_at, last_changed_at) ELSE last_changed_at END,
+          active_count = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.active_count ELSE active_count END,
+          last_error = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.last_error ELSE last_error END,
+          last_checked_at = MAX(last_checked_at, excluded.last_checked_at),
+          last_successful_fetch_at = NULLIF(MAX(COALESCE(last_successful_fetch_at, ''), COALESCE(excluded.last_successful_fetch_at, '')), ''),
+          last_successful_ingest_at = NULLIF(MAX(COALESCE(last_successful_ingest_at, ''), COALESCE(excluded.last_successful_ingest_at, '')), '')
+        RETURNING *`,
       )
       .bind(
         cp.source,
@@ -1104,9 +1110,12 @@ export class D1Adapter implements DatabaseAdapter {
         cp.lastChangedAt,
         cp.activeCount,
         cp.lastError,
+        cp.lastSuccessfulFetchAt ?? null,
+        cp.lastSuccessfulIngestAt ?? null,
       )
-      .run();
-    return { ...cp };
+      .first<Record<string, unknown>>();
+    if (!row) throw new Error('Kaynak kontrol kaydı yazılamadı.');
+    return mapCheckpointRow(row);
   }
 
   async listSourceCheckpoints(): Promise<SourceCheckpoint[]> {

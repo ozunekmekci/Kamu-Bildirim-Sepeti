@@ -472,9 +472,23 @@ export async function enrichAnnouncementOnDemand(
   }
 }
 
+export async function saveIngestedSourceCheckpoints(
+  db: DatabaseAdapter,
+  checkpoints: SourceCheckpoint[],
+): Promise<SourceCheckpoint[]> {
+  const ingestedAt = new Date().toISOString();
+  const saved: SourceCheckpoint[] = [];
+  for (const checkpoint of checkpoints) {
+    saved.push(await db.upsertSourceCheckpoint({
+      ...checkpoint,
+      lastSuccessfulIngestAt: checkpoint.lastSuccessfulFetchAt ? ingestedAt : null,
+    }));
+  }
+  return saved;
+}
+
 /**
- * Runs Phase 7 multi-source sync with checkpoints, demo/noise pruning, expiry closure,
- * and staged Kariyer Kapisi detail + position enrichment.
+ * Runs multi-source sync with checkpoints, expiry closure, and staged detail enrichment.
  */
 export async function syncOfficialSourcesV2(
   db: DatabaseAdapter,
@@ -515,10 +529,7 @@ export async function syncOfficialSourcesV2(
 
   const expiredCount = await db.markExpiredAnnouncements(options.referenceDate);
 
-  const savedCheckpoints: SourceCheckpoint[] = [];
-  for (const cp of fetchResult.sourceCheckpoints) {
-    savedCheckpoints.push(await db.upsertSourceCheckpoint(cp));
-  }
+  const savedCheckpoints = await saveIngestedSourceCheckpoints(db, fetchResult.sourceCheckpoints);
 
   let enrichedCount = 0;
   const errors = [...fetchResult.errors];

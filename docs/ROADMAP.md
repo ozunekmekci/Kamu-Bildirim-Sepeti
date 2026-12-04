@@ -1,5 +1,16 @@
 # Kamu Bildirim Sepeti - Ürün ve Altyapı Yol Haritası
 
+## Adayın Takip Akışı
+
+Aday mezuniyet, bölüm veya meslek, KPSS puan türü ve puanını bir kez kaydeder. Sistem resmî kaynakları izler ve her kadronun şartlarını adayın profiliyle karşılaştırır. Bildirim, hangi kadronun neden uygun olabileceğini, başvuru zamanını ve resmî ilan bağlantısını gösterir.
+
+1. **Kaynakları izle.** Her kaynak için başarısız kontrolü, başarılı çekimi ve veritabanına aktarımı kaydet. Yayın saati doğrulanabiliyorsa yayın ile aktarım arasındaki gecikmeyi ölç. SBB ve Kariyer Kapısı için erişim ve kapsama doğrulamasını ayrı yürüt.
+2. **İlanı ve kadroları ayrıştır.** Aynı alımı kaynaklar arasında ilişkilendir. Asıl ilan, düzeltme ve iptal bağlarını sakla. Mezuniyet düzeyi, bölüm, nitelik kodu, KPSS türü ve taban puanı kadro bazında tut. Çıkarılan şartı resmî metindeki kanıtıyla göster.
+3. **Uygunluğu açıkla.** Eşleşmeyi uygun görünen, şartı karşılamayan ve bilgi eksikliği nedeniyle inceleme isteyen kadrolar olarak işle. Adaya sonucu etkileyen şartları göster. Kritik koşul eksikse kesin uygunluk bildirimini beklet.
+4. **Bildirimi güvenilir teslim et.** Kaydedilen ilan ve aday eşleşmesini mevcut Web Push kanalına bağla. Bildirim işini veritabanında kalıcı tutarak gönderimi tekrar dene. Aday, ilan ve olay türü başına tekrarları önle. Başlangıç, son başvuru ve iptal olaylarını ayrı izle.
+
+Saha ölçümü kaynak başına çekim başarısını, ilk görülmeden aktarım ve bildirim gönderimine kadar geçen süreyi, doğrulanmış örneklerde kapsama ve eşleşme hatalarını izler. Başarı eşiği ilk saha ölçümünden sonra belirlenir.
+
 ## Faz 1: Çekirdek SaaS MVP (Mevcut Hedef)
 - Tekil ilan veri modeli ve 3 resmî kaynak (`Kariyer Kapısı`, `İŞKUR`, `Resmî Gazete`) HTML ayrıştırıcıları + 24 gerçekçi başlangıç ilanı
 - Mevcut 9.703 KPSS merkezi yerleştirme kadrosu arşivinin `/kpss-arsivi` altında korunması

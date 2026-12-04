@@ -1,7 +1,9 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-04 15:39 +03:00
-- **Status:** READY (yayın aktif, SBB kaynak tazeliği doğrulanmış engel)
+- **Updated:** 2026-12-04 15:50 +03:00
+- **Status:** WIP (kaynak tazeliği ölçümleri geliştiriliyor, SBB erişim engeli sürüyor)
+- **Aktif dal / taban:** `codex/kaynak-tazeligi` @ `f9d711a`. Başlangıç doğrulaması 424 test ve lint geçti.
+- **Aktif değişiklik:** `0005_source_freshness.sql`, `/api/cron/ingest`, kaynak bağlayıcıları, D1 ve bellek adaptörleri ile `/analiz#kaynak-durumu`. Yerel D1 Worker testinde kısmi başarı ve sırası bozulmuş aktarım doğrulandı. 424 test ve lint geçti. Canlı D1 şema değişikliği ve yayın bekliyor.
 - **Branch / Checkpoint:** `main` @ `8a269ac` (yayındaki kod), denetim tabanı `d330c73`, yerel dal `codex/yaklasan-ilanlar`
 - **Live URL:** `https://kpssportal.ozunekmekci.workers.dev` (Version `7e5b9e16-0b95-4a11-a905-6deee9ba6788`, Cron `*/5 * * * *`)
 - **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `EEUR`, `0001..0004`, canlı API'de 111 açık, 17 yaklaşan, 64 kapalı)
@@ -12,7 +14,7 @@
 - **Bu değişiklik:** `npm test -- --no-file-parallelism` (42 dosya, 424 test), `npm run lint`, `npx tsc --noEmit`, `npm run build` (53 rota), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, Wrangler paket provası, `node scripts/browser-audit.mjs` (14 rota, 20 yerleşim, 5 etkileşim) ve `git diff --check` geçti. Canlı API sağlığı, açık/yaklaşan/kapalı filtreleri ve 390×844 Chromium'da yaklaşan sekmesi ile Bozköy iptal detayı doğrulandı.
 
 ## Current Goal
-Kariyer Kapısı ve SBB ilanlarını hızlı edinmek ve doğru başvuru durumuyla göstermek. [Faz 9 Sprint 2 planı](docs/ROADMAP.md#öncelik-sırası-sonraki-fazlar) kaynak tazeliğini ölçme, otomatik iptal eşleştirme ve tekilleştirme adımlarını kapsıyor.
+Resmî ilanları aday adına takip et, kadro koşullarını KPSS profiliyle eşleştir ve uygun ilanları bildirimle ulaştır. Aktif geliştirme, kaynak çekimi ve D1 aktarımını ayrı ölçüp kaynak hatasını görünür kılmak. [Faz 9 Sprint 2 planı](docs/ROADMAP.md#öncelik-sırası-sonraki-fazlar).
 
 ## Completed Since Last Handoff (Coklu-Ajan Uyumluluk & Direktif Optimizasyonu)
 - **Yaklaşan başvurular:** `src/modules/announcements/application-status.ts`, D1/bellek bağdaştırıcıları, `/api/announcements` ve ilan görünümleri. İlanlar mevcut tarih alanıyla Türkiye takvim gününe göre görünür, açık sayısına başlangıçta girer. Bozköy'ün iki kaydında iptal önceliği ve resmî iptal bağlantısı uygulandı.

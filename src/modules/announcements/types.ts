@@ -64,6 +64,8 @@ export interface SourceCheckpoint {
   bodyHash: string | null;
   lastCheckedAt: string;
   lastChangedAt: string | null;
+  lastSuccessfulFetchAt?: string | null;
+  lastSuccessfulIngestAt?: string | null;
   activeCount: number;
   lastError: string | null;
 }

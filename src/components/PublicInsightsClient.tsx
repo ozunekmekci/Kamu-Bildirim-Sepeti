@@ -65,10 +65,11 @@ const SYNC_SOURCE_LABELS: Record<string, string> = {
 
 const STALE_THRESHOLD_MS = 60 * 60 * 1000;
 
-function formatSyncTimestamp(iso: string): string {
+function formatSyncTimestamp(iso: string | null | undefined): string {
+  if (!iso) return 'Henüz doğrulanmadı';
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return 'Bilinmiyor';
-  return new Date(ms).toLocaleString('tr-TR');
+  return new Date(ms).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
 }
 
 function getCheckpointHealth(cp: SourceCheckpoint, nowMs: number): {
@@ -85,6 +86,14 @@ function getCheckpointHealth(cp: SourceCheckpoint, nowMs: number): {
   }
   if (nowMs - checkedMs > STALE_THRESHOLD_MS) {
     return { isWarning: true, reason: 'Son kontrol 60 dakikadan eski' };
+  }
+  const lastSuccessfulFetchMs = Date.parse(cp.lastSuccessfulFetchAt ?? '');
+  const lastSuccessfulIngestMs = Date.parse(cp.lastSuccessfulIngestAt ?? '');
+  if (!Number.isFinite(lastSuccessfulFetchMs) || !Number.isFinite(lastSuccessfulIngestMs)) {
+    return { isWarning: true, reason: 'Başarılı çekim ve aktarım henüz doğrulanmadı' };
+  }
+  if (nowMs - Math.min(lastSuccessfulFetchMs, lastSuccessfulIngestMs) > STALE_THRESHOLD_MS) {
+    return { isWarning: true, reason: 'Başarılı çekim veya aktarım 60 dakikadan eski' };
   }
   return { isWarning: false, reason: null };
 }
@@ -273,6 +282,7 @@ export function PublicInsightsClient({
 
       {/* Live Source Health & Parser Status */}
       <section
+        id="kaynak-durumu"
         aria-label="Canlı Kaynak Sağlığı ve Ayrıştırıcı Durumu"
         className="bg-white dark:bg-[#111827] border border-slate-300 dark:border-slate-800 p-4 sm:p-5 space-y-3"
       >
@@ -329,7 +339,9 @@ export function PublicInsightsClient({
                     {cp.activeCount.toLocaleString('tr-TR')} aktif ilan
                   </div>
                   <div className="text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
-                    Son kontrol: {formatSyncTimestamp(cp.lastCheckedAt)}
+                    <div>Son kontrol denemesi {formatSyncTimestamp(cp.lastCheckedAt)}</div>
+                    <div>Son başarılı çekim {formatSyncTimestamp(cp.lastSuccessfulFetchAt)}</div>
+                    <div>Son başarılı aktarım {formatSyncTimestamp(cp.lastSuccessfulIngestAt)}</div>
                   </div>
                   {health.isWarning && health.reason && (
                     <div className="text-[11px] text-amber-900 dark:text-amber-200 leading-snug break-words">
