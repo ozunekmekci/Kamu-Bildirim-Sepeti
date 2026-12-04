@@ -8,7 +8,9 @@
 - [Yol haritası](ROADMAP.md#adayın-takip-akışı), adayın profilinden kadro bazında gerekçeli eşleşmeye ve tekrar denenebilir Web Push teslimine giden aşamaları tanımlıyor.
 - `0005_source_freshness.sql`, kaynak başına son başarılı çekim ve aktarım zamanlarını tutuyor. İki aktarım yolu da bu zamanları `/api/sync/status` üzerinden gösteriyor. Kaynak hatası son başarılı zamanları koruyor. Daha eski deneme sonradan gelirse en yeni deneme durumu korunuyor. Önceki sürümde ölçülmeyen zamanlar boş kalıyor.
 - SBB'de HTTP 200 ile gelen ve sonuç çıkarılamayan sayfa kaynak hatası olarak kaydediliyor. Uzak aktarım kaynak hatalarını kısmi başarı veya hata olarak kaydediyor. Ana akış planlanan kontrol aralığını, `/analiz#kaynak-durumu` son denemeyi ve doğrulanan zamanları gösteriyor.
-- Yerel D1 ve Worker ile başarılı, kısmi başarısız ve sırası bozulmuş aktarım senaryoları doğrulandı. 424 test, lint, TypeScript, Next.js ve Worker derlemesi ile Chromium denetimi geçti. Canlı yayın denetimi bekliyor.
+- Yerel D1 ve Worker ile başarılı, kısmi başarısız ve sırası bozulmuş aktarım senaryoları doğrulandı. 424 test, lint, TypeScript, Next.js ve Worker derlemesi ile Chromium denetimi geçti. `24899dd`, `0005` geçişiyle canlıya alındı. Canlı mobil tarayıcıda ana akış uyarıları ve kaynak paneli doğrulandı.
+- Worker `a0553691-391a-4c7a-ba5f-8b000b8edca4` ile ilk canlı zamanlanmış tur 4 Aralık 15:55 TSİ'de 43 kaydı işledi. İŞKUR ve Resmî Gazete için çekim ve aktarım zamanları kaydedildi, SBB HTTP 403 ve Kariyer Kapısı zaman aşımı görüldü. Aynı değişiklikle yerel yazmasız prova SBB'den 130, Kariyer Kapısı'ndan 34 ilan okuyabildi.
+- Yerel eşleştirme örneğinde, şartları henüz okunmamış bir ilan uygun sayılabiliyor. Bildirim kararı için D1'deki kadro detaylarının kullanılması ve eksik koşulların tekrar değerlendirilmesi açık.
 
 ## Kaynak Tazeliği Denetimi (4 Aralık 2026)
 
