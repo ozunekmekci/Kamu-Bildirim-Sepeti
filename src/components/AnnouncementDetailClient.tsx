@@ -626,7 +626,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
             detail.criteria.extractedTextExcerpt.trim().length > 0 && (
               <details className="border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900">
                 <summary className="min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 cursor-pointer flex items-center justify-between gap-2 select-none">
-                  <span>Resmî İlan PDF Metninden Çıkarılan Şartlar</span>
+                  <span>Resmî İlan Metninden Çıkarılan Şartlar</span>
                   <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                     Aç / Kapat
                   </span>
@@ -647,8 +647,9 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
             <div className="space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-3 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 <span>
-                  Uyum Skoru: %{matchEval.matchScore} (
-                  {matchEval.eligible ? 'Profilinizle Uyumlu' : 'Eksik veya Uyumsuz Kriter Var'})
+                  {matchEval.eligible
+                    ? `Profilinizle Uyumlu (%${matchEval.matchScore})`
+                    : matchEval.missingReasons.length > 0 ? 'Eksik veya Uyumsuz Kriter Var' : 'İnceleme Gerekli'}
                 </span>
                 {typeof matchEval.matchedPositionCount === 'number' &&
                   typeof matchEval.totalPositionCount === 'number' &&

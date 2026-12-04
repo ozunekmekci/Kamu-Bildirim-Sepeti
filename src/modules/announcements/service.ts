@@ -458,8 +458,9 @@ export async function enrichAnnouncementOnDemand(
     const enriched = await enrichKariyerKapisiDetail(guid, announcement, fetcher, options);
     const positions = enriched.positions ?? [];
     if (enriched.enrichmentStatus === 'enriched' || positions.length > 0) {
-      await db.replaceAnnouncementPositions(enriched.id, positions);
-      await db.upsertAnnouncements([{ ...enriched, isDemo: false }]);
+      await db.upsertAnnouncements([{ ...enriched, positions, isDemo: false }], {
+        persistPositions: true,
+      });
       return {
         ...enriched,
         positions,
@@ -475,6 +476,7 @@ export async function enrichAnnouncementOnDemand(
 export async function saveIngestedSourceCheckpoints(
   db: DatabaseAdapter,
   checkpoints: SourceCheckpoint[],
+  runner = 'cloudflare_worker',
 ): Promise<SourceCheckpoint[]> {
   const ingestedAt = new Date().toISOString();
   const saved: SourceCheckpoint[] = [];
@@ -482,6 +484,9 @@ export async function saveIngestedSourceCheckpoints(
     saved.push(await db.upsertSourceCheckpoint({
       ...checkpoint,
       lastSuccessfulIngestAt: checkpoint.lastSuccessfulFetchAt ? ingestedAt : null,
+      lastSuccessfulRunner: checkpoint.lastSuccessfulFetchAt ? runner : null,
+      lastTransferMs: checkpoint.lastSuccessfulFetchAt
+        ? Math.max(0, Date.parse(ingestedAt) - Date.parse(checkpoint.lastSuccessfulFetchAt)) : null,
     }));
   }
   return saved;
@@ -502,8 +507,20 @@ export async function syncOfficialSourcesV2(
     checkpointsBySource[cp.source] = cp;
   }
 
+  // The dedicated runner refreshes every five minutes. Leave two cycles for its
+  // retry before falling back to Worker egress, which can see a different response.
+  const skipSources = new Set(
+    existingCheckpoints.filter((cp) =>
+      (cp.source === 'sbb' || cp.source === 'kariyer_kapisi') &&
+      cp.lastError === null && cp.lastSuccessfulIngestAt &&
+      Date.now() - Date.parse(cp.lastSuccessfulIngestAt) < 12 * 60_000 &&
+      cp.lastSuccessfulRunner === 'priority_source_runner',
+    ).map((cp) => cp.source),
+  );
+
   const fetchResult = await fetchAllOfficialSourcesV2(options.fetcher, {
     timeoutMs,
+    skipSources,
     referenceDate: options.referenceDate,
     checkpoints: checkpointsBySource,
     maxIskurCities: options.maxIskurCities,
@@ -533,7 +550,7 @@ export async function syncOfficialSourcesV2(
 
   let enrichedCount = 0;
   const errors = [...fetchResult.errors];
-  if (maxEnrichPerRun > 0) {
+  if (maxEnrichPerRun > 0 && !skipSources.has('kariyer_kapisi')) {
     const liveList = await db.listAnnouncements({
       source: 'kariyer_kapisi',
       status: 'hepsi',
@@ -559,8 +576,9 @@ export async function syncOfficialSourcesV2(
           continue;
         }
         const positions = enriched.positions ?? [];
-        await db.replaceAnnouncementPositions(enriched.id, positions);
-        await db.upsertAnnouncements([{ ...enriched, isDemo: false }]);
+        await db.upsertAnnouncements([{ ...enriched, positions, isDemo: false }], {
+          persistPositions: true,
+        });
         enrichedCount += 1;
       } catch (err) {
         errors.push({

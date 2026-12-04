@@ -1,6 +1,7 @@
+import { alertDeliveryId, attemptAlertDelivery, getAlertReason, getAlertText,
+  isAlertCandidate } from './announcement-alerts';
 import type { Announcement } from '@/modules/announcements/types';
 import { getDeadlineDaysLeft } from '@/modules/announcements';
-import { matchesSavedSearchFilters } from '@/modules/announcements/service';
 import {
   canSaveAnotherAnnouncement,
   getUserBillingState,
@@ -237,89 +238,41 @@ export async function dispatchNewAnnouncementAlerts(
   referenceDate = new Date(),
 ): Promise<{ processedUsers: number; sentCount: number }> {
   const usersWithPrefs = await db.listUsersWithNotificationPrefs();
-  let processedUsers = 0;
+  const candidates = newAnnouncements.filter((item) => isAlertCandidate(item, referenceDate));
   let sentCount = 0;
-
-  if (newAnnouncements.length === 0) {
-    return { processedUsers: usersWithPrefs.length, sentCount: 0 };
+  if (emailAdapter.providerName === 'noop' || candidates.length === 0) {
+    return { processedUsers: usersWithPrefs.length, sentCount };
   }
 
   for (const { user, prefs } of usersWithPrefs) {
-    processedUsers += 1;
-    if (!prefs.emailEnabled) {
-      continue;
-    }
-
+    if (!prefs.emailEnabled) continue;
     const { entitlements } = await getUserBillingState(db, user.id);
-    if (!entitlements.canInstantAlert) {
-      continue;
-    }
-
-    if (prefs.instantNewAnnouncements) {
-      const profile = prefs.onlyMatchingProfile ? await db.getProfile(user.id) : null;
-
-      for (const announcement of newAnnouncements) {
-        if (announcement.status !== 'acik') continue;
-
-        if (prefs.onlyMatchingProfile && profile) {
-          const match = evaluateAnnouncementMatch(profile, announcement);
-          if (!match.eligible) continue;
-        }
-
-        const reminderType = 'new_announcement';
-        const alreadySent = await db.hasReminderLog(user.id, announcement.id, reminderType);
-        if (alreadySent) continue;
-
-        const result = await emailAdapter.sendEmail({
+    if (!entitlements.canInstantAlert) continue;
+    const profile = prefs.instantNewAnnouncements ? await db.getProfile(user.id) : null;
+    const searches = (await db.listSavedSearches(user.id)).filter((search) => search.notifyEmail);
+    for (const item of candidates) {
+      const match = getAlertReason(item, prefs, profile, searches);
+      if (!match) continue;
+      const key = { userId: user.id, announcementId: item.id, channel: 'email' as const, destinationId: '' };
+      const { body, officialUrl } = getAlertText(item, match.reason);
+      const subject = match.searchName ? match.searchName : 'Yeni Uygun İlan';
+      const delivered = await attemptAlertDelivery(db, key, referenceDate, async () =>
+        (await emailAdapter.sendEmail({
           to: user.email,
-          subject: `Kamu Bildirim Sepeti: Yeni ilan - ${announcement.title}`,
-          text: `${announcement.institution} tarafından "${announcement.title}" ilanı yayımlandı. Son başvuru tarihi: ${announcement.deadlineAt}. Resmî kaynak: ${announcement.sourceUrl}`,
-        });
-
-        if (result.delivered || emailAdapter.providerName === 'noop') {
-          await db.recordReminderLog({
-            id: generateId(),
-            userId: user.id,
-            announcementId: announcement.id,
-            reminderType,
-            sentAt: referenceDate.toISOString(),
-          });
-          sentCount += 1;
-        }
-      }
-    }
-
-    const savedSearches = (await db.listSavedSearches(user.id)).filter(
-      (search) => search.notifyEmail,
-    );
-    for (const search of savedSearches) {
-      for (const announcement of newAnnouncements) {
-        if (announcement.status !== 'acik') continue;
-        if (!matchesSavedSearchFilters(announcement, search.filters)) continue;
-
-        const reminderType = `saved_search:${search.id}`;
-        const alreadySent = await db.hasReminderLog(user.id, announcement.id, reminderType);
-        if (alreadySent) continue;
-
-        const result = await emailAdapter.sendEmail({
-          to: user.email,
-          subject: `Kamu Bildirim Sepeti: "${search.name}" aramanıza yeni ilan: ${announcement.title}`,
-          text: `"${search.name}" kayıtlı aramanızla eşleşen yeni ilan yayımlandı: ${announcement.institution} - ${announcement.title}. Son başvuru tarihi: ${announcement.deadlineAt}. Resmî kaynak: ${announcement.sourceUrl}`,
-        });
-
-        if (result.delivered || emailAdapter.providerName === 'noop') {
-          await db.recordReminderLog({
-            id: generateId(),
-            userId: user.id,
-            announcementId: announcement.id,
-            reminderType,
-            sentAt: referenceDate.toISOString(),
-          });
-          sentCount += 1;
-        }
-      }
+          subject: 'Kamu Bildirim Sepeti: ' + subject + ' · ' + item.title,
+          text: body + '\nResmî bağlantı: ' + officialUrl +
+            '\nTereddüt halinde kurumun yayımladığı resmî ilan metni bağlayıcıdır.',
+          idempotencyKey: await alertDeliveryId(key),
+        })).delivered,
+      );
+      if (!delivered) continue;
+      sentCount += 1;
+      await db.recordReminderLog({
+        id: generateId(), userId: user.id, announcementId: item.id,
+        reminderType: match.searchId ? 'saved_search:' + match.searchId : 'new_announcement',
+        sentAt: referenceDate.toISOString(),
+      });
     }
   }
-
-  return { processedUsers, sentCount };
+  return { processedUsers: usersWithPrefs.length, sentCount };
 }

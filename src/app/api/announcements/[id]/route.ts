@@ -56,7 +56,7 @@ export async function GET(
     db.listSavedAnnouncementIds(user.id),
   ]);
 
-  const evaluation = evaluateAnnouncementMatch(profile, announcement);
+  const evaluation = evaluateAnnouncementMatch(profile, announcement, true);
 
   return NextResponse.json(
     {

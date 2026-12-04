@@ -292,7 +292,10 @@ describe('sync-remote incremental PDF & OCR enrichment', () => {
     expect(sentBozkoy?.applyUrl).toBe('https://www.bozkoy.bel.tr');
     expect(postedPayload!.positionsByAnnouncementId[newBozkoyItem.id]?.length).toBeGreaterThanOrEqual(1);
 
-    const logJson = JSON.parse(String(logSpy.mock.calls[0]?.[0] ?? '{}')) as {
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
+      stage: 'source_ingest', inserted: 1,
+    });
+    const logJson = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0] ?? '{}')) as {
       pdfEnrichedCount?: number;
       ocrUsedCount?: number;
       pdfSkippedCount?: number;

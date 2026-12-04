@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { withApplicationStatus } from '@/modules/announcements/application-status';
+import { listAlertCandidates } from '@/modules/tracking/announcement-alerts';
 import { syncOfficialSourcesV2 } from '@/modules/announcements/service';
 import { getDb } from '@/modules/db';
 import { generateId } from '@/modules/identity/crypto';
@@ -40,18 +40,8 @@ export async function POST(request: Request) {
     (request.headers.get('cf-cron') ? 'cloudflare_cron' : 'api');
 
   const db = await getDb();
-  const existingAnnouncements = await db.listAnnouncements({
-    status: 'hepsi',
-    excludeDemo: false,
-  });
-  const existingIds = new Set(existingAnnouncements.map((item) => item.id));
-
   const syncResult = await syncOfficialSourcesV2(db);
-
-  const newAlertCandidates = syncResult.items.filter(
-    (item) => !existingIds.has(item.id) && item.noticeType !== 'iptal' &&
-      !withApplicationStatus(item).cancellationUrl,
-  );
+  const newAlertCandidates = await listAlertCandidates(db);
   const emailAdapter = createEmailAdapter();
   const pushAdapter = createWebPushAdapter();
 

@@ -55,6 +55,7 @@ export interface AnnouncementPosition {
   evaluationMethod: string | null;
   isInterviewFree: boolean;
   requirementsSummary: string;
+  criteria?: AnnouncementCriteria;
 }
 
 export interface SourceCheckpoint {
@@ -66,11 +67,15 @@ export interface SourceCheckpoint {
   lastChangedAt: string | null;
   lastSuccessfulFetchAt?: string | null;
   lastSuccessfulIngestAt?: string | null;
+  lastSuccessfulRunner?: string | null;
+  lastTransferMs?: number | null;
+  lastFullFetchGapMs?: number | null;
   activeCount: number;
   lastError: string | null;
 }
 
 export interface AnnouncementCriteria {
+  requirementsReviewed?: boolean;
   educationLevels: ('lisans' | 'onlisans' | 'ortaogretim')[];
   kpssScoreTypes: ('P3' | 'P93' | 'P94')[];
   minKpssScore: number | null;
@@ -112,6 +117,8 @@ export interface Announcement {
   enrichmentStatus?: EnrichmentStatus;
   contentHash?: string | null;
   lastSeenAt?: string | null;
+  sourceListedOn?: string | null;
+  firstIngestedAt?: string | null;
   isDemo?: boolean;
   positions?: AnnouncementPosition[];
   positionsCount?: number;

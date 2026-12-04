@@ -308,6 +308,7 @@ describe('matching engine: driver license, certificates, and department names', 
     const catalogAnn: Announcement = {
       ...makeBaseBozkoyAnnouncement(),
       id: 'dept-catalog-1',
+      enrichmentStatus: 'enriched',
       city: 'TÜRKİYE GENELİ',
       criteria: {
         educationLevels: ['lisans'],

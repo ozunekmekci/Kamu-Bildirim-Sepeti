@@ -1,9 +1,9 @@
 import type { Announcement } from '@/modules/announcements/types';
-import { matchesSavedSearchFilters } from '@/modules/announcements/service';
 import { getUserBillingState } from '@/modules/billing';
 import type { DatabaseAdapter, PushSubscriptionRecord } from '@/modules/db/types';
 import { generateId } from '@/modules/identity/crypto';
-import { evaluateAnnouncementMatch } from '@/modules/matching';
+import { alertDeliveryId, attemptAlertDelivery, getAlertReason, getAlertText,
+  isAlertCandidate } from '@/modules/tracking/announcement-alerts';
 import {
   createVapidAuthHeader,
   DEFAULT_VAPID_TTL_SECONDS,
@@ -38,6 +38,8 @@ export interface PushNotificationPayload {
   title: string;
   body: string;
   url?: string;
+  officialUrl?: string;
+  tag?: string;
 }
 
 export interface PushSendResult {
@@ -150,8 +152,10 @@ export class VapidWebPushAdapter implements WebPushAdapter {
           'Content-Encoding': 'aes128gcm',
           'Content-Type': 'application/octet-stream',
           Urgency: 'normal',
+          ...(payload.tag ? { Topic: payload.tag } : {}),
         },
         body: encryptedBody,
+        signal: AbortSignal.timeout(15_000),
       });
 
       const gone = response.status === 404 || response.status === 410;
@@ -347,106 +351,48 @@ export async function dispatchPushForNewAnnouncements(
   referenceDate = new Date(),
 ): Promise<{ processedUsers: number; sentCount: number; prunedCount: number }> {
   const usersWithPrefs = await db.listUsersWithNotificationPrefs();
-  let processedUsers = 0;
+  const candidates = newAnnouncements.filter((item) => isAlertCandidate(item, referenceDate));
   let sentCount = 0;
   let prunedCount = 0;
-
-  if (newAnnouncements.length === 0) {
-    return { processedUsers: usersWithPrefs.length, sentCount: 0, prunedCount: 0 };
+  if (adapter.providerName === 'noop' || candidates.length === 0) {
+    return { processedUsers: usersWithPrefs.length, sentCount, prunedCount };
   }
 
   for (const { user, prefs } of usersWithPrefs) {
-    processedUsers += 1;
-
     const { entitlements } = await getUserBillingState(db, user.id);
-    if (!entitlements.canInstantAlert) {
-      continue;
-    }
-
+    if (!entitlements.canInstantAlert) continue;
     const subscriptions = await db.listPushSubscriptionsByUser(user.id);
-    if (subscriptions.length === 0) {
-      continue;
-    }
-
-    if (prefs.instantNewAnnouncements) {
-      const profile = prefs.onlyMatchingProfile ? await db.getProfile(user.id) : null;
-
-      for (const announcement of newAnnouncements) {
-        if (announcement.status !== 'acik') continue;
-
-        if (prefs.onlyMatchingProfile && profile) {
-          const match = evaluateAnnouncementMatch(profile, announcement);
-          if (!match.eligible) continue;
-        }
-
-        const reminderType = 'push_new_announcement';
-        const alreadySent = await db.hasReminderLog(user.id, announcement.id, reminderType);
-        if (alreadySent) continue;
-
-        const dispatchRes = await dispatchPushNotification(
-          db,
-          user.id,
-          {
-            title: 'Kamu Bildirim Sepeti: Yeni İlan',
-            body: `${announcement.institution} - ${announcement.title}`,
-            url: `/ilan/${announcement.id}`,
-          },
-          adapter,
-        );
-
-        prunedCount += dispatchRes.pruned ?? 0;
-
-        if (dispatchRes.delivered > 0) {
-          await db.recordReminderLog({
-            id: generateId(),
-            userId: user.id,
-            announcementId: announcement.id,
-            reminderType,
-            sentAt: referenceDate.toISOString(),
+    if (subscriptions.length === 0) continue;
+    const profile = prefs.instantNewAnnouncements ? await db.getProfile(user.id) : null;
+    const searches = (await db.listSavedSearches(user.id)).filter((search) => search.notifyPush);
+    for (const item of candidates) {
+      const match = getAlertReason(item, prefs, profile, searches);
+      if (!match) continue;
+      const { body, officialUrl } = getAlertText(item, match.reason);
+      const title = match.searchName ? 'Kamu Bildirim Sepeti: ' + match.searchName : 'Kamu Bildirim Sepeti: Yeni İlan';
+      for (const sub of subscriptions) {
+        const key = { userId: user.id, announcementId: item.id, channel: 'push' as const, destinationId: sub.id };
+        let gone = false;
+        const delivered = await attemptAlertDelivery(db, key, referenceDate, async () => {
+          const response = await adapter.sendNotification(sub, {
+            title, body, url: '/ilan/' + encodeURIComponent(item.id), officialUrl,
+            tag: await alertDeliveryId(key),
           });
-          sentCount += dispatchRes.delivered;
+          gone = Boolean(response.gone || response.statusCode === 404 || response.statusCode === 410);
+          return response.delivered;
+        });
+        if (gone && await db.deletePushSubscriptionByEndpoint(user.id, sub.endpoint)) {
+          prunedCount += 1;
         }
-      }
-    }
-
-    const savedSearches = (await db.listSavedSearches(user.id)).filter(
-      (search) => search.notifyPush,
-    );
-    for (const search of savedSearches) {
-      for (const announcement of newAnnouncements) {
-        if (announcement.status !== 'acik') continue;
-        if (!matchesSavedSearchFilters(announcement, search.filters)) continue;
-
-        const reminderType = `push_saved_search:${search.id}`;
-        const alreadySent = await db.hasReminderLog(user.id, announcement.id, reminderType);
-        if (alreadySent) continue;
-
-        const dispatchRes = await dispatchPushNotification(
-          db,
-          user.id,
-          {
-            title: `Kamu Bildirim Sepeti: ${search.name}`,
-            body: `${announcement.institution} - ${announcement.title}`,
-            url: `/ilan/${announcement.id}`,
-          },
-          adapter,
-        );
-
-        prunedCount += dispatchRes.pruned ?? 0;
-
-        if (dispatchRes.delivered > 0) {
-          await db.recordReminderLog({
-            id: generateId(),
-            userId: user.id,
-            announcementId: announcement.id,
-            reminderType,
-            sentAt: referenceDate.toISOString(),
-          });
-          sentCount += dispatchRes.delivered;
-        }
+        if (!delivered) continue;
+        sentCount += 1;
+        await db.recordReminderLog({
+          id: generateId(), userId: user.id, announcementId: item.id,
+          reminderType: match.searchId ? 'push_saved_search:' + match.searchId : 'push_new_announcement',
+          sentAt: referenceDate.toISOString(),
+        });
       }
     }
   }
-
-  return { processedUsers, sentCount, prunedCount };
+  return { processedUsers: usersWithPrefs.length, sentCount, prunedCount };
 }

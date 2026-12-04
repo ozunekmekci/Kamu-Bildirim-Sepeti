@@ -24,6 +24,7 @@ import type {
   NotificationPreferences,
   PruneRowsResult,
   PushSubscriptionRecord,
+  AlertDeliveryKey,
   ReminderLog,
   SavedAnnouncementRecord,
   SavedAnnouncementWithItem,
@@ -39,6 +40,7 @@ import type {
 function clonePosition(pos: AnnouncementPosition): AnnouncementPosition {
   return {
     ...pos,
+    criteria: structuredClone(pos.criteria),
     qualificationCodes: [...(pos.qualificationCodes ?? [])],
   };
 }
@@ -96,6 +98,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   private saved = new Map<string, SavedAnnouncementRecord>();
   private savedSearches = new Map<string, SavedSearchRecord>();
   private notificationPrefs = new Map<string, NotificationPreferences>();
+  private alertDeliveries = new Map<string, { token: string | null; due: string; sent: boolean }>();
   private reminderLogs = new Map<string, ReminderLog>();
   private subscriptions = new Map<string, Subscription>();
   private syncRuns = new Map<string, SyncRun>();
@@ -127,6 +130,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     this.sourceCheckpoints.clear();
     this.saved.clear();
     this.savedSearches.clear();
+    this.alertDeliveries.clear();
     this.notificationPrefs.clear();
     this.reminderLogs.clear();
     this.subscriptions.clear();
@@ -233,6 +237,9 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     }
 
     this.profiles.delete(userId);
+    for (const key of this.alertDeliveries.keys()) {
+      if (key.startsWith(JSON.stringify([userId]).slice(0, -1) + ',')) this.alertDeliveries.delete(key);
+    }
 
     for (const [key, record] of this.saved.entries()) {
       if (record.userId === userId) {
@@ -320,6 +327,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       driverLicenses: [...found.driverLicenses],
       certificates: [...found.certificates],
       qualificationCodes: [...found.qualificationCodes],
+      watchPreferences: structuredClone(found.watchPreferences),
     };
   }
 
@@ -329,6 +337,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       driverLicenses: [...profile.driverLicenses],
       certificates: [...profile.certificates],
       qualificationCodes: [...profile.qualificationCodes],
+      watchPreferences: structuredClone(profile.watchPreferences),
     };
     this.profiles.set(copy.userId, copy);
     return {
@@ -336,11 +345,15 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       driverLicenses: [...copy.driverLicenses],
       certificates: [...copy.certificates],
       qualificationCodes: [...copy.qualificationCodes],
+      watchPreferences: structuredClone(copy.watchPreferences),
     };
   }
 
   async listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]> {
-    const all = Array.from(this.announcements.values()).map((item) => {
+    const all = Array.from(this.announcements.values()).filter((item) =>
+      !filter?.forAlerts || (item.status === 'acik' && !item.isDemo &&
+        (item.noticeType ?? 'ilan') === 'ilan' && item.enrichmentStatus === 'enriched' &&
+        item.criteria.requirementsReviewed === true)).map((item) => {
       const cloned = withApplicationStatus(cloneAnnouncement(item));
       const positions = (this.positionsByAnnouncement.get(item.id) ?? []).map(clonePosition);
       return {
@@ -375,7 +388,10 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     };
   }
 
-  async upsertAnnouncements(items: Announcement[]): Promise<UpsertAnnouncementsResult> {
+  async upsertAnnouncements(
+    items: Announcement[],
+    options?: { persistPositions?: boolean },
+  ): Promise<UpsertAnnouncementsResult> {
     let inserted = 0;
     let updated = 0;
     for (const item of items) {
@@ -424,14 +440,22 @@ export class MemoryDbAdapter implements DatabaseAdapter {
           ...cloned,
           status: cloned.status === 'yaklasan' ? 'acik' : cloned.status,
           id: existingByExt.id,
+          firstIngestedAt: existingByExt.firstIngestedAt,
+          sourceListedOn: cloned.sourceListedOn ?? existingByExt.sourceListedOn,
         });
         updated += 1;
       } else {
         this.announcements.set(item.id, cloneAnnouncement({
           ...item,
+          firstIngestedAt: new Date().toISOString(),
           status: item.status === 'yaklasan' ? 'acik' : item.status,
         }));
         inserted += 1;
+      }
+      if (options?.persistPositions && item.positions) {
+        const announcementId = existingByExt?.id ?? item.id;
+        this.positionsByAnnouncement.set(announcementId,
+          item.positions.map((pos) => clonePosition({ ...pos, announcementId })));
       }
     }
     return { inserted, updated, total: this.announcements.size };
@@ -472,10 +496,23 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   async upsertSourceCheckpoint(cp: SourceCheckpoint): Promise<SourceCheckpoint> {
     const previous = this.sourceCheckpoints.get(cp.source);
     const latest = previous && previous.lastCheckedAt > cp.lastCheckedAt ? previous : cp;
+    const newSuccess = cp.lastSuccessfulFetchAt &&
+      cp.lastSuccessfulFetchAt > (previous?.lastSuccessfulFetchAt ?? '');
+    const fullSuccess = newSuccess && !cp.lastError;
+    const comparable = fullSuccess && cp.lastSuccessfulRunner &&
+      cp.lastSuccessfulRunner === previous?.lastSuccessfulRunner && !previous.lastError &&
+      previous.lastSuccessfulFetchAt;
     const copy = {
       ...latest,
       bodyHash: latest.bodyHash ?? previous?.bodyHash ?? null,
-      lastChangedAt: latest.lastChangedAt ?? previous?.lastChangedAt ?? null,
+      lastChangedAt: latest.bodyHash !== previous?.bodyHash
+        ? latest.lastChangedAt ?? previous?.lastChangedAt ?? null : previous?.lastChangedAt ?? null,
+      lastSuccessfulRunner: fullSuccess
+        ? cp.lastSuccessfulRunner ?? previous?.lastSuccessfulRunner : previous?.lastSuccessfulRunner,
+      lastTransferMs: newSuccess ? cp.lastTransferMs ?? previous?.lastTransferMs : previous?.lastTransferMs,
+      lastFullFetchGapMs: comparable
+        ? Date.parse(cp.lastSuccessfulFetchAt!) - Date.parse(previous.lastSuccessfulFetchAt!)
+        : previous?.lastFullFetchGapMs,
       lastSuccessfulFetchAt: latestCheckpointTime(previous?.lastSuccessfulFetchAt, cp.lastSuccessfulFetchAt),
       lastSuccessfulIngestAt: latestCheckpointTime(previous?.lastSuccessfulIngestAt, cp.lastSuccessfulIngestAt),
     };
@@ -652,6 +689,34 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       }
     }
     return rows;
+  }
+
+  async claimAlertDelivery(
+    key: AlertDeliveryKey,
+    token: string,
+    now: string,
+    leaseUntil: string,
+  ): Promise<boolean> {
+    const id = JSON.stringify([key.userId, key.announcementId, key.channel, key.destinationId]);
+    const row = this.alertDeliveries.get(id);
+    if (row && (row.sent || row.due > now)) return false;
+    this.alertDeliveries.set(id, { token, due: leaseUntil, sent: false });
+    return true;
+  }
+
+  async finishAlertDelivery(
+    key: AlertDeliveryKey,
+    token: string,
+    outcome: { sentAt: string } | { retryAt: string },
+  ): Promise<void> {
+    const id = JSON.stringify([key.userId, key.announcementId, key.channel, key.destinationId]);
+    const row = this.alertDeliveries.get(id);
+    if (row?.token !== token) return;
+    this.alertDeliveries.set(id, {
+      token: null,
+      due: 'retryAt' in outcome ? outcome.retryAt : outcome.sentAt,
+      sent: 'sentAt' in outcome,
+    });
   }
 
   async hasReminderLog(

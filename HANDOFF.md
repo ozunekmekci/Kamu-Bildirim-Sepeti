@@ -1,7 +1,9 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-04 15:56 +03:00
-- **Status:** READY (kaynak ölçümleri canlı ve doğrulandı, SBB veri erişimi açık sorun)
+- **Updated:** 2026-12-04 18:57 +03:00
+- **Status:** WIP (öncelikli kaynak aktarımı, kadro doğrulaması ve bildirim teslimi)
+- **Başlangıç:** Temiz `codex/kaynak-tazeligi` @ `36fa1be` (`origin/main` ile aynı). 424 test ve lint geçti. 4 Aralık 18:40 TSİ yerel yazmasız provada 131 SBB ve 34 Kariyer Kapısı kaydı çekildi. Canlı Worker SBB HTTP 403 döndürüyor, geçmiş GitHub Actions çalışmaları yaklaşık günlük sıklık gösteriyor.
+- **Ara kontrol:** 425 test, lint, tip kontrolü, Next.js ve Worker derlemesi, Wrangler paket provası ve Chromium denetimi geçti. Yerel Worker ve D1 `0006` üzerinde tercih kaydı ile inceleme bekleyen ilanın aynı kimlikle uygun kadroya dönmesi doğrulandı. 390×844 tarayıcıda üç unvan ve Ege kaydedildi. Canlıya geçiş ve zamanlayıcı doğrulaması sırada.
 - **Aktif değişiklik:** `0005_source_freshness.sql`, `/api/cron/ingest`, kaynak bağlayıcıları, D1 ve bellek adaptörleri ile `/analiz#kaynak-durumu`. Yerel D1 Worker testinde kısmi başarı ve sırası bozulmuş aktarım doğrulandı. 424 test, lint, tip kontrolü, Next.js ve Worker derlemesi, paket provası ve Chromium denetimi geçti.
 - **İlk canlı tur:** 4 Aralık 15:55 TSİ, `partial`, 43 kayıt işlendi. İŞKUR 15:55:40 ve Resmî Gazete 15:55:36 başarılı çekim, ikisi de 15:55:44 D1 aktarımı gösterdi. SBB HTTP 403 ve Kariyer Kapısı zaman aşımı başarı zamanlarını ilerletmedi. Mobil Chromium ana akış ve kaynak panelini doğruladı.
 - **Branch / Checkpoint:** `main` @ `24899dd` (yayındaki kod), yerel dal `codex/kaynak-tazeligi`
@@ -14,7 +16,7 @@
 - **Bu değişiklik:** `npm test -- --no-file-parallelism` (42 dosya, 424 test), `npm run lint`, `npx tsc --noEmit`, `npm run build` (53 rota), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, Wrangler paket provası, `node scripts/browser-audit.mjs` (14 rota, 20 yerleşim, 5 etkileşim) ve `git diff --check` geçti. Canlı API sağlığı, açık/yaklaşan/kapalı filtreleri ve 390×844 Chromium'da yaklaşan sekmesi ile Bozköy iptal detayı doğrulandı.
 
 ## Current Goal
-Resmî ilanları aday adına takip et, kadro koşullarını KPSS profiliyle eşleştir ve uygun ilanları bildirimle ulaştır. Aktif geliştirme, kaynak çekimi ve D1 aktarımını ayrı ölçüp kaynak hatasını görünür kılmak. [Faz 9 Sprint 2 planı](docs/ROADMAP.md#öncelik-sırası-sonraki-fazlar).
+Resmî ilanları aday adına takip et, kadro koşullarını KPSS profiliyle eşleştir ve uygun ilanları bildirimle ulaştır. Aktif geliştirme, SBB ve Kariyer Kapısı için öncelikli aktarım, doğrulanmış şartlarla aday eşleştirmesi ve tekrar denenebilir Web Push teslimi. [Faz 9 Sprint 2 planı](docs/ROADMAP.md#öncelik-sırası-sonraki-fazlar).
 
 ## Completed Since Last Handoff (Coklu-Ajan Uyumluluk & Direktif Optimizasyonu)
 - **Yaklaşan başvurular:** `src/modules/announcements/application-status.ts`, D1/bellek bağdaştırıcıları, `/api/announcements` ve ilan görünümleri. İlanlar mevcut tarih alanıyla Türkiye takvim gününe göre görünür, açık sayısına başlangıçta girer. Bozköy'ün iki kaydında iptal önceliği ve resmî iptal bağlantısı uygulandı.

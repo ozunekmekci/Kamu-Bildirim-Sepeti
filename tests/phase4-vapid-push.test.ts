@@ -3,7 +3,9 @@ import { POST as cronSyncHandler } from '@/app/api/cron/sync/route';
 import type { Announcement } from '@/modules/announcements/types';
 import { changeUserPlan } from '@/modules/billing';
 import { MemoryDbAdapter, resetMemoryDb } from '@/modules/db';
-import { registerUser } from '@/modules/identity';
+import { registerUser, updateUserProfile } from '@/modules/identity';
+import { evaluateAnnouncementMatch } from '@/modules/matching';
+import { listAlertCandidates } from '@/modules/tracking/announcement-alerts';
 import {
   base64UrlToBytes,
   bytesToBase64Url,
@@ -163,11 +165,13 @@ function makeTestAnnouncement(overrides: Partial<Announcement> = {}): Announceme
     category: 'personel_alimi',
     city: 'Ankara',
     status: 'acik',
-    publishedAt: '2026-11-25T09:00:00.000Z',
-    deadlineAt: '2099-12-31T23:59:59.000Z',
+    publishedAt: '2026-11-25',
+    deadlineAt: '2099-12-31',
+    enrichmentStatus: 'enriched',
     quota: 25,
     summary: 'Ankara merkez teşkilatında KPSS P3 puanı ile lisans mezunu büro personeli alımı.',
     criteria: {
+      requirementsReviewed: true,
       educationLevels: ['lisans'],
       kpssScoreTypes: ['P3'],
       minKpssScore: 70,
@@ -494,9 +498,11 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
     expect(firstRun).toEqual({ processedUsers: 3, sentCount: 1, prunedCount: 0 });
     expect(memAdapter.sent).toHaveLength(1);
     expect(memAdapter.sent[0].subscription.userId).toBe(premReg.user.id);
-    expect(memAdapter.sent[0].payload).toEqual({
+    expect(memAdapter.sent[0].payload).toMatchObject({
       title: 'Kamu Bildirim Sepeti: Yeni İlan',
-      body: 'Sağlık Bakanlığı - Büro Personeli Alım İlanı',
+      body: expect.stringContaining('KPSS puanı yeterli'),
+      officialUrl: announcement.sourceUrl,
+      tag: expect.stringMatching(/^[a-f0-9]{32}$/),
       url: `/ilan/${announcement.id}`,
     });
 
@@ -504,6 +510,97 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
     const secondRun = await dispatchPushForNewAnnouncements(db, [announcement], memAdapter);
     expect(secondRun).toEqual({ processedUsers: 3, sentCount: 0, prunedCount: 0 });
     expect(memAdapter.sent).toHaveLength(1);
+  });
+
+  it('reevaluates a saved draft against the same preferred position and retries only the failed browser', async () => {
+    const now = new Date('2026-12-04T16:00:00Z');
+    const { user } = await registerUser(db, {
+      email: 'watch-retry@example.com', password: 'GucluParola123!',
+      acceptedTerms: true, acceptedPrivacy: true,
+    });
+    await changeUserPlan(db, user.id, 'premium');
+    const { profile } = await updateUserProfile(db, user.id, {
+      educationLevel: 'onlisans',
+      kpssScoreType: 'P93',
+      kpssScore: 77,
+      residenceCity: 'Ankara',
+      watchPreferences: {
+        titles: ['Tıbbi sekreterlik', 'Büro personeli', 'Kâtiplik'],
+        cities: [], regions: ['Ege'], institutions: [],
+      },
+    });
+    await updateNotificationPreferences(db, user.id, {
+      instantNewAnnouncements: true, onlyMatchingProfile: true,
+    });
+    for (const name of ['accepted', 'retry']) {
+      await subscribeUserPush(db, user.id, {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/' + name,
+        keys: { p256dh: 'test-key', auth: 'test-auth' },
+      });
+    }
+
+    const announcement = makeTestAnnouncement({
+      title: 'Sözleşmeli Personel Alımı',
+      enrichmentStatus: 'pending',
+      criteria: { ...makeTestAnnouncement().criteria, requirementsReviewed: undefined },
+    });
+    await db.upsertAnnouncements([announcement]);
+    expect(evaluateAnnouncementMatch(profile, announcement)).toMatchObject({
+      eligible: false, matchedReasons: [], unknownReasons: ['Resmî kadro şartları inceleme bekliyor.'],
+    });
+    expect(await listAlertCandidates(db, now)).toEqual([]);
+
+    const criteria: Announcement['criteria'] = {
+      ...announcement.criteria, requirementsReviewed: true,
+      educationLevels: ['onlisans'], qualificationCodes: ['3001'],
+      kpssScoreTypes: ['P93'], minKpssScore: 70,
+    };
+    const position = {
+      id: 'medical-ege', announcementId: announcement.id, title: 'Tıbbi Sekreter',
+      unvan: 'Tıbbi Sekreter', city: 'İZMİR', district: null, quota: 1,
+      educationLevel: 'onlisans' as const, kpssScoreType: 'P93' as const, minKpssScore: 70,
+      maxAge: null, militaryRequired: false, qualificationCodes: ['3001'],
+      evaluationMethod: 'KPSS', isInterviewFree: true, requirementsSummary: 'KPSS P93',
+      criteria,
+    };
+    const verified: Announcement = { ...announcement, enrichmentStatus: 'enriched', criteria };
+    expect(evaluateAnnouncementMatch(profile, {
+      ...verified,
+      positions: [
+        { ...position, city: 'Ankara' },
+        { ...position, id: 'izmir-other', unvan: 'Hemşire' },
+      ],
+    }).eligible).toBe(false);
+
+    await db.upsertAnnouncements([{ ...verified, positions: [position] }], { persistPositions: true });
+    const candidates = await listAlertCandidates(db, now);
+    expect(candidates[0].positions?.[0]).toMatchObject({ id: position.id, city: 'İZMİR' });
+    const sent = new InMemoryWebPushAdapter();
+    let failure = true;
+    const adapter: NonNullable<Parameters<typeof dispatchPushForNewAnnouncements>[2]> = {
+      providerName: 'retry-test',
+      async sendNotification(sub, payload) {
+        if (sub.endpoint.endsWith('/retry') && failure) {
+          failure = false;
+          throw new Error('Temporary network failure');
+        }
+        return sent.sendNotification(sub, payload);
+      },
+    };
+    const first = await Promise.all([
+      dispatchPushForNewAnnouncements(db, candidates, adapter, now),
+      dispatchPushForNewAnnouncements(db, candidates, adapter, now),
+    ]);
+    expect(first.reduce((sum, result) => sum + result.sentCount, 0)).toBe(1);
+    expect(sent.sent[0].payload).toMatchObject({
+      body: expect.stringContaining('Kadro: Tıbbi Sekreter'),
+      officialUrl: announcement.sourceUrl,
+    });
+    const after = new Date(now.getTime() + 300_000);
+    expect((await dispatchPushForNewAnnouncements(db, candidates, adapter, after)).sentCount).toBe(1);
+    expect((await dispatchPushForNewAnnouncements(db, candidates, adapter, after)).sentCount).toBe(0);
+    expect(sent.sent.map(({ subscription }) => subscription.endpoint.split('/').at(-1)))
+      .toEqual(['accepted', 'retry']);
   });
 
   it('dispatches real encrypted Web Push alerts during POST /api/cron/sync and returns pushAlerts', async () => {
@@ -532,14 +629,18 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
     });
 
     const capturedPushBodies: Uint8Array[] = [];
-    const kariyerHtml = `
-      <html><body>
-        <article class="ilan-card">
-          <a href="/ilan/tarim-muhendis-2099">Tarım ve Orman Bakanlığı - Mühendis Alımı</a>
-          <p>Lisans mezunu, KPSS P3 en az 75 puan ile Ankara merkez teşkilatına alım. Son başvuru: 20.12.2099</p>
-        </article>
-      </body></html>
-    `;
+    const officialText = 'Büro Personeli alımı. Lisans mezunu olmak, KPSS P3 en az 75 puan almak.';
+    const sourceFixtures: Record<string, unknown> = {
+      GetIseAlimPage: { searchIlan: [{
+        guid: 'verified-cron-test', kurumAdi: 'Tarım ve Orman Bakanlığı',
+        ilanBaslik: 'Büro Personeli Alımı', basTarih: '2026-11-25', bitTarih: '2099-12-20',
+      }] },
+      GetIlanPreviewPublic: { ilanMetni: officialText },
+      GetAltIlanInfoByIlanIdPublic: [{
+        unvan: 'Büro Personeli', ilanMetni: officialText,
+        kontenjanList: [{ il: 'Ankara', kontenjan: 1 }],
+      }],
+    };
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -547,12 +648,8 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
         capturedPushBodies.push(init?.body as Uint8Array);
         return new Response(null, { status: 201 });
       }
-      if (url.includes('kariyerkapisi.gov.tr')) {
-        return new Response(kariyerHtml, {
-          status: 200,
-          headers: { 'Content-Type': 'text/html; charset=utf-8' },
-        });
-      }
+      const fixture = sourceFixtures[url.split('/').at(-1) ?? ''];
+      if (fixture) return Response.json(fixture);
       throw new Error('Mocked external fetch skip');
     });
 
@@ -574,7 +671,7 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
       const decrypted = await decryptRfc8291Payload(capturedPushBodies[0], clientKeys);
       const parsed = JSON.parse(decrypted) as { title: string; body: string; url: string };
       expect(parsed.title).toBe('Kamu Bildirim Sepeti: Yeni İlan');
-      expect(parsed.body).toContain('Mühendis Alımı');
+      expect(parsed.body).toContain('Büro Personeli Alımı');
       expect(parsed.url).toMatch(/^\/ilan\//);
     } finally {
       fetchSpy.mockRestore();

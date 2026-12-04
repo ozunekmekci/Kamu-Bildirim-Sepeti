@@ -1,3 +1,4 @@
+import { canVerifyRequirements } from './requirements-review';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { extractCriteriaFromText, extractQuota } from './parsers';
 import {
@@ -23,6 +24,8 @@ const KNOWN_POSITION_TITLES: Array<{ pattern: RegExp; label: string }> = [
   },
   { pattern: /\bbilgisayar\s+i[şs]letmeni\b/i, label: 'Bilgisayar İşletmeni' },
   { pattern: /\bkoruma\s+ve\s+g[üu]venlik\s+g[öo]revlisi\b/i, label: 'Koruma ve Güvenlik Görevlisi' },
+  { pattern: /\bt[ıi]bbi\s+sekreter(?:lik)?\b/i, label: 'Tıbbi Sekreter' },
+  { pattern: /\b(?:zab[ıi]t\s+|icra\s+)?k[âa]tip(?:li[ğg]i|li[ğg]|li[ğg]ine|liği|lik|i)?\b/i, label: 'Kâtip' },
   { pattern: /\bb[üu]ro\s+personeli\b/i, label: 'Büro Personeli' },
   { pattern: /\bdestek\s+personeli\b/i, label: 'Destek Personeli' },
   { pattern: /\buzman\s+yard[ıi]mc[ıi]s[ıi]\b/i, label: 'Uzman Yardımcısı' },
@@ -138,12 +141,12 @@ function detectPrimaryPositionTitle(
   cleanedText: string,
 ): string | null {
   for (const entry of KNOWN_POSITION_TITLES) {
-    if (entry.pattern.test(announcementTitle)) {
+    if (entry.pattern.test(announcementTitle.toLocaleLowerCase('tr-TR'))) {
       return entry.label;
     }
   }
   for (const entry of KNOWN_POSITION_TITLES) {
-    if (entry.pattern.test(cleanedText)) {
+    if (entry.pattern.test(cleanedText.toLocaleLowerCase('tr-TR'))) {
       return entry.label;
     }
   }
@@ -351,7 +354,15 @@ export function enrichAnnouncementFromPdfText(
       ? pdfCriteria.summaryLines
       : baseAnnouncement.criteria.summaryLines;
 
+  // PDF processing currently builds a single synthetic position from the whole notice.
+  // Leave mixed or ambiguous tables for manual review instead of merging different posts.
+  const lowerText = cleanedText.toLocaleLowerCase('tr-TR');
+  const titlesInNotice = KNOWN_POSITION_TITLES.filter(({ pattern }) => pattern.test(lowerText));
+  const requirementsReviewed = titlesInNotice.length === 1 &&
+    titlesInNotice[0].pattern.test(baseAnnouncement.title.toLocaleLowerCase('tr-TR')) &&
+    pdfCriteria.educationLevels.length <= 1 && canVerifyRequirements(pdfCriteria, cleanedText);
   const mergedCriteria: AnnouncementCriteria = {
+    requirementsReviewed,
     educationLevels: mergedEducationLevels,
     kpssScoreTypes: mergedKpssScoreTypes,
     minKpssScore: mergedMinKpssScore,
@@ -422,6 +433,7 @@ export function enrichAnnouncementFromPdfText(
           evaluationMethod: evaluationMethodForExamType(examType),
           isInterviewFree: examType === 'kpss_only',
           requirementsSummary: buildPositionRequirementsSummary(mergedCriteria),
+          criteria: mergedCriteria,
         },
       ];
     }

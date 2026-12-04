@@ -1,3 +1,4 @@
+import type { WatchPreferences } from '@/data/locations';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { withApplicationStatus } from '@/modules/announcements/application-status';
 import {
@@ -30,6 +31,7 @@ import type {
   PlanTier,
   PruneRowsResult,
   PushSubscriptionRecord,
+  AlertDeliveryKey,
   ReminderLog,
   SavedAnnouncementRecord,
   SavedAnnouncementWithItem,
@@ -224,6 +226,9 @@ function safeParseCriteria(raw: unknown): AnnouncementCriteria {
         : [],
       summaryLines: Array.isArray(parsed.summaryLines) ? parsed.summaryLines : [],
     };
+    if (typeof parsed.requirementsReviewed === 'boolean') {
+      criteria.requirementsReviewed = parsed.requirementsReviewed;
+    }
     if (Array.isArray(parsed.departments)) {
       criteria.departments = parsed.departments.filter(
         (item): item is string => typeof item === 'string' && item.trim().length > 0,
@@ -318,6 +323,8 @@ function mapAnnouncementRow(row: Record<string, unknown>): Announcement {
         ? (String(row.enrichment_status) as EnrichmentStatus)
         : 'pending',
     contentHash: row.content_hash != null ? String(row.content_hash) : null,
+    sourceListedOn: row.source_listed_on != null ? String(row.source_listed_on) : null,
+    firstIngestedAt: row.created_at != null ? String(row.created_at) : null,
     lastSeenAt: row.last_seen_at != null ? String(row.last_seen_at) : null,
     isDemo: row.is_demo != null ? Boolean(Number(row.is_demo)) : isLegacySeedId(id),
   };
@@ -363,6 +370,7 @@ function mapPositionRow(row: Record<string, unknown>): AnnouncementPosition {
     evaluationMethod: row.evaluation_method != null ? String(row.evaluation_method) : null,
     isInterviewFree: Boolean(Number(row.is_interview_free ?? 0)),
     requirementsSummary: String(row.requirements_summary ?? ''),
+    ...(row.criteria_json ? { criteria: safeParseCriteria(row.criteria_json) } : {}),
   };
 }
 
@@ -375,6 +383,9 @@ function mapCheckpointRow(row: Record<string, unknown>): SourceCheckpoint {
     lastCheckedAt: String(row.last_checked_at),
     lastChangedAt: row.last_changed_at != null ? String(row.last_changed_at) : null,
     lastSuccessfulFetchAt: row.last_successful_fetch_at != null ? String(row.last_successful_fetch_at) : null,
+    lastSuccessfulRunner: row.last_successful_runner != null ? String(row.last_successful_runner) : null,
+    lastTransferMs: typeof row.last_transfer_ms === 'number' ? row.last_transfer_ms : null,
+    lastFullFetchGapMs: typeof row.last_full_fetch_gap_ms === 'number' ? row.last_full_fetch_gap_ms : null,
     lastSuccessfulIngestAt: row.last_successful_ingest_at != null ? String(row.last_successful_ingest_at) : null,
     activeCount: Number(row.active_count ?? 0),
     lastError: row.last_error != null ? String(row.last_error) : null,
@@ -706,6 +717,8 @@ export class D1Adapter implements DatabaseAdapter {
       .bind(userId)
       .first<Record<string, unknown>>();
     if (!row) return null;
+    const watchPreferences = JSON.parse(String(row.watch_preferences_json ?? '{}')) as
+      Partial<WatchPreferences>;
     return {
       userId: String(row.user_id),
       educationLevel: (row.education_level as EducationLevel | null) ?? null,
@@ -722,6 +735,10 @@ export class D1Adapter implements DatabaseAdapter {
       driverLicenses: safeParseArray(row.driver_licenses_json),
       certificates: safeParseArray(row.certificates_json),
       qualificationCodes: safeParseArray(row.qualification_codes_json),
+      ...(watchPreferences?.titles && watchPreferences.cities &&
+        watchPreferences.regions && watchPreferences.institutions
+        ? { watchPreferences: watchPreferences as WatchPreferences }
+        : {}),
       updatedAt: String(row.updated_at),
     };
   }
@@ -732,8 +749,8 @@ export class D1Adapter implements DatabaseAdapter {
         `INSERT INTO user_profiles (
           user_id, education_level, department_id, kpss_score_type, kpss_score,
           residence_city, military_status, driver_licenses_json, certificates_json,
-          qualification_codes_json, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          qualification_codes_json, updated_at, watch_preferences_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id) DO UPDATE SET
           education_level = excluded.education_level,
           department_id = excluded.department_id,
@@ -744,6 +761,7 @@ export class D1Adapter implements DatabaseAdapter {
           driver_licenses_json = excluded.driver_licenses_json,
           certificates_json = excluded.certificates_json,
           qualification_codes_json = excluded.qualification_codes_json,
+          watch_preferences_json = excluded.watch_preferences_json,
           updated_at = excluded.updated_at`,
       )
       .bind(
@@ -758,6 +776,7 @@ export class D1Adapter implements DatabaseAdapter {
         JSON.stringify(profile.certificates),
         JSON.stringify(profile.qualificationCodes),
         profile.updatedAt,
+        JSON.stringify(profile.watchPreferences ?? {}),
       )
       .run();
     return { ...profile };
@@ -765,8 +784,12 @@ export class D1Adapter implements DatabaseAdapter {
 
   async listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]> {
     await this.ensureSeeded();
+    const filteredSql = filter?.forAlerts
+      ? `WHERE status = 'acik' AND is_demo = 0 AND notice_type = 'ilan'
+         AND enrichment_status = 'enriched' AND json_extract(criteria_json, '$.requirementsReviewed') = 1`
+      : '';
     const res = await this.db
-      .prepare('SELECT * FROM announcements ORDER BY published_at DESC')
+      .prepare(`SELECT * FROM announcements ${filteredSql} ORDER BY published_at DESC`)
       .all<Record<string, unknown>>();
     const all = (res.results ?? []).map(mapAnnouncementRow);
     const hasLive = all.some((item) => !isDemoAnnouncement(item));
@@ -809,7 +832,10 @@ export class D1Adapter implements DatabaseAdapter {
     };
   }
 
-  async upsertAnnouncements(items: Announcement[]): Promise<UpsertAnnouncementsResult> {
+  async upsertAnnouncements(
+    items: Announcement[],
+    options?: { persistPositions?: boolean },
+  ): Promise<UpsertAnnouncementsResult> {
     await this.ensureSeeded();
     if (items.length === 0) {
       const countRow = await this.db
@@ -872,8 +898,8 @@ export class D1Adapter implements DatabaseAdapter {
               quota, summary, criteria_json, created_at, updated_at,
               employment_type, notice_type, exam_type, organization_unit,
               apply_url, verified_sources_json, enrichment_status,
-              content_hash, last_seen_at, is_demo
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              content_hash, last_seen_at, is_demo, source_listed_on
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               source = excluded.source,
               source_name = excluded.source_name,
@@ -946,7 +972,8 @@ export class D1Adapter implements DatabaseAdapter {
                 ELSE excluded.enrichment_status
               END,
               content_hash = excluded.content_hash,
-              last_seen_at = excluded.last_seen_at,
+              last_seen_at = MAX(COALESCE(announcements.last_seen_at, ''), excluded.last_seen_at),
+              source_listed_on = COALESCE(excluded.source_listed_on, announcements.source_listed_on),
               is_demo = excluded.is_demo`,
           )
           .bind(
@@ -977,8 +1004,14 @@ export class D1Adapter implements DatabaseAdapter {
             item.contentHash ?? null,
             item.lastSeenAt ?? now,
             isDemoInt,
+            item.sourceListedOn ?? null,
           ),
       );
+      if (options?.persistPositions && item.positions) {
+        const parent = stmts.pop()!;
+        await this.runBatched(stmts.splice(0));
+        await this.db.batch([parent, ...this.positionStatements(targetId, item.positions)]);
+      }
     }
 
     await this.runBatched(stmts);
@@ -994,10 +1027,10 @@ export class D1Adapter implements DatabaseAdapter {
     };
   }
 
-  async replaceAnnouncementPositions(
+  private positionStatements(
     announcementId: string,
     positions: AnnouncementPosition[],
-  ): Promise<void> {
+  ): D1PreparedStatementLike[] {
     const deleteStmt = this.db
       .prepare('DELETE FROM announcement_positions WHERE announcement_id = ?')
       .bind(announcementId);
@@ -1009,8 +1042,8 @@ export class D1Adapter implements DatabaseAdapter {
             id, announcement_id, title, unvan, city, district, quota,
             education_level, kpss_score_type, min_kpss_score, max_age,
             military_required, qualification_codes_json, evaluation_method,
-            is_interview_free, requirements_summary
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            is_interview_free, requirements_summary, criteria_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           pos.id,
@@ -1029,10 +1062,18 @@ export class D1Adapter implements DatabaseAdapter {
           pos.evaluationMethod,
           pos.isInterviewFree ? 1 : 0,
           pos.requirementsSummary ?? '',
+          pos.criteria ? JSON.stringify(pos.criteria) : null,
         ),
     );
 
-    await this.runBatched([deleteStmt, ...insertStmts]);
+    return [deleteStmt, ...insertStmts];
+  }
+
+  async replaceAnnouncementPositions(
+    announcementId: string,
+    positions: AnnouncementPosition[],
+  ): Promise<void> {
+    await this.db.batch(this.positionStatements(announcementId, positions));
   }
 
   async listAnnouncementPositions(announcementId: string): Promise<AnnouncementPosition[]> {
@@ -1087,31 +1128,45 @@ export class D1Adapter implements DatabaseAdapter {
         `INSERT INTO source_checkpoints (
           source, etag, last_modified, body_hash,
           last_checked_at, last_changed_at, active_count, last_error,
-          last_successful_fetch_at, last_successful_ingest_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          last_successful_fetch_at, last_successful_ingest_at, last_successful_runner, last_transfer_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source) DO UPDATE SET
           etag = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.etag ELSE etag END,
           last_modified = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.last_modified ELSE last_modified END,
           body_hash = CASE WHEN excluded.last_checked_at >= last_checked_at THEN COALESCE(excluded.body_hash, body_hash) ELSE body_hash END,
-          last_changed_at = CASE WHEN excluded.last_checked_at >= last_checked_at THEN COALESCE(excluded.last_changed_at, last_changed_at) ELSE last_changed_at END,
+          last_changed_at = CASE WHEN excluded.last_checked_at >= last_checked_at AND excluded.body_hash IS NOT body_hash THEN COALESCE(excluded.last_changed_at, last_changed_at) ELSE last_changed_at END,
           active_count = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.active_count ELSE active_count END,
           last_error = CASE WHEN excluded.last_checked_at >= last_checked_at THEN excluded.last_error ELSE last_error END,
           last_checked_at = MAX(last_checked_at, excluded.last_checked_at),
+          last_full_fetch_gap_ms = CASE
+            WHEN excluded.last_successful_runner = last_successful_runner
+              AND excluded.last_error IS NULL AND last_error IS NULL
+              AND excluded.last_successful_fetch_at > last_successful_fetch_at
+            THEN CAST(ROUND((julianday(excluded.last_successful_fetch_at) - julianday(last_successful_fetch_at)) * 86400000) AS INTEGER)
+            ELSE last_full_fetch_gap_ms END,
+          last_successful_runner = CASE
+            WHEN excluded.last_error IS NULL AND excluded.last_successful_fetch_at > COALESCE(last_successful_fetch_at, '')
+            THEN COALESCE(excluded.last_successful_runner, last_successful_runner) ELSE last_successful_runner END,
+          last_transfer_ms = CASE
+            WHEN excluded.last_successful_fetch_at > COALESCE(last_successful_fetch_at, '')
+            THEN COALESCE(excluded.last_transfer_ms, last_transfer_ms) ELSE last_transfer_ms END,
           last_successful_fetch_at = NULLIF(MAX(COALESCE(last_successful_fetch_at, ''), COALESCE(excluded.last_successful_fetch_at, '')), ''),
           last_successful_ingest_at = NULLIF(MAX(COALESCE(last_successful_ingest_at, ''), COALESCE(excluded.last_successful_ingest_at, '')), '')
         RETURNING *`,
       )
       .bind(
         cp.source,
-        cp.etag,
-        cp.lastModified,
-        cp.bodyHash,
+        cp.etag ?? null,
+        cp.lastModified ?? null,
+        cp.bodyHash ?? null,
         cp.lastCheckedAt,
-        cp.lastChangedAt,
-        cp.activeCount,
-        cp.lastError,
+        cp.lastChangedAt ?? null,
+        cp.activeCount ?? 0,
+        cp.lastError ?? null,
         cp.lastSuccessfulFetchAt ?? null,
         cp.lastSuccessfulIngestAt ?? null,
+        cp.lastError ? null : cp.lastSuccessfulRunner ?? null,
+        cp.lastTransferMs ?? null,
       )
       .first<Record<string, unknown>>();
     if (!row) throw new Error('Kaynak kontrol kaydı yazılamadı.');
@@ -1360,6 +1415,41 @@ export class D1Adapter implements DatabaseAdapter {
       user: mapUserRow(row),
       prefs: mapPrefsRow({ ...row, user_id: row.id, updated_at: row.prefs_updated_at }),
     }));
+  }
+
+  async claimAlertDelivery(
+    key: AlertDeliveryKey,
+    token: string,
+    now: string,
+    leaseUntil: string,
+  ): Promise<boolean> {
+    const result = await this.db.prepare(
+      `INSERT INTO announcement_alert_deliveries
+        (user_id, announcement_id, channel, destination_id, lease_token, next_attempt_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, announcement_id, channel, destination_id) DO UPDATE SET
+         lease_token = excluded.lease_token, next_attempt_at = excluded.next_attempt_at
+       WHERE announcement_alert_deliveries.sent_at IS NULL
+         AND announcement_alert_deliveries.next_attempt_at <= ?`,
+    ).bind(key.userId, key.announcementId, key.channel, key.destinationId, token, leaseUntil, now).run();
+    return (result.meta?.changes ?? 0) > 0;
+  }
+
+  async finishAlertDelivery(
+    key: AlertDeliveryKey,
+    token: string,
+    outcome: { sentAt: string } | { retryAt: string },
+  ): Promise<void> {
+    await this.db.prepare(
+      `UPDATE announcement_alert_deliveries
+       SET sent_at = ?, next_attempt_at = ?, lease_token = NULL
+       WHERE user_id = ? AND announcement_id = ? AND channel = ? AND destination_id = ?
+         AND lease_token = ?`,
+    ).bind(
+      'sentAt' in outcome ? outcome.sentAt : null,
+      'retryAt' in outcome ? outcome.retryAt : outcome.sentAt,
+      key.userId, key.announcementId, key.channel, key.destinationId, token,
+    ).run();
   }
 
   async hasReminderLog(

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { User, CheckCircle2, AlertCircle, Lock, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { DEPARTMENTS } from '@/data/departments';
+import { EMPTY_WATCH_PREFERENCES, TURKISH_CITIES, WATCH_REGIONS, type WatchPreferences, type WatchRegion } from '@/data/locations';
 import type { MilitaryStatus } from '@/modules/announcements/types';
 import type { EducationLevel, KpssScoreType } from '@/modules/db/types';
 import { compareProfileScenarios, type ProfileScenarioComparison } from '@/modules/analytics';
@@ -13,19 +14,6 @@ import type { MatchingProfileInput } from '@/modules/matching';
 const DRIVER_LICENSE_OPTIONS = ['B', 'A2', 'A', 'C', 'D', 'E'];
 const SCENARIO_LICENSE_OPTIONS = ['B', 'D', 'E'];
 const COMMON_CERTIFICATES = ['6225', 'YDS-A', 'YDS-B', 'YDS-C', 'YDS-D'];
-
-const TURKISH_CITIES = [
-  'ADANA', 'ADIYAMAN', 'AFYONKARAHİSAR', 'AĞRI', 'AKSARAY', 'AMASYA', 'ANKARA', 'ANTALYA',
-  'ARDAHAN', 'ARTVİN', 'AYDIN', 'BALIKESİR', 'BARTIN', 'BATMAN', 'BAYBURT', 'BİLECİK',
-  'BİNGÖL', 'BİTLİS', 'BOLU', 'BURDUR', 'BURSA', 'ÇANAKKALE', 'ÇANKIRI', 'ÇORUM',
-  'DENİZLİ', 'DİYARBAKIR', 'DÜZCE', 'EDİRNE', 'ELAZIĞ', 'ERZİNCAN', 'ERZURUM', 'ESKİŞEHİR',
-  'GAZİANTEP', 'GİRESUN', 'GÜMÜŞHANE', 'HAKKARİ', 'HATAY', 'IĞDIR', 'ISPARTA', 'İSTANBUL',
-  'İZMİR', 'KAHRAMANMARAŞ', 'KARABÜK', 'KARAMAN', 'KARS', 'KASTAMONU', 'KAYSERİ', 'KIRIKKALE',
-  'KIRKLARELİ', 'KIRŞEHİR', 'KİLİS', 'KOCAELİ', 'KONYA', 'KÜTAHYA', 'MALATYA', 'MANİSA',
-  'MARDİN', 'MERSİN', 'MUĞLA', 'MUŞ', 'NEVŞEHİR', 'NİĞDE', 'ORDU', 'OSMANİYE',
-  'RİZE', 'SAKARYA', 'SAMSUN', 'SİİRT', 'SİNOP', 'SİVAS', 'ŞANLIURFA', 'ŞIRNAK',
-  'TEKİRDAĞ', 'TOKAT', 'TRABZON', 'TUNCELİ', 'UŞAK', 'VAN', 'YALOVA', 'YOZGAT', 'ZONGULDAK',
-];
 
 export default function ProfilPage() {
   const [loading, setLoading] = useState(true);
@@ -47,6 +35,11 @@ export default function ProfilPage() {
   const [customCertificates, setCustomCertificates] = useState('');
   const [qualificationCodesText, setQualificationCodesText] = useState('');
 
+  const [watchTitles, setWatchTitles] = useState('');
+  const [watchInstitutions, setWatchInstitutions] = useState('');
+  const [watchCities, setWatchCities] = useState<string[]>([]);
+  const [watchRegions, setWatchRegions] = useState<WatchRegion[]>([]);
+
   const [scenarioScore, setScenarioScore] = useState('');
   const [scenarioCity, setScenarioCity] = useState('');
   const [scenarioLicenses, setScenarioLicenses] = useState<string[]>([]);
@@ -66,6 +59,7 @@ export default function ProfilPage() {
         driverLicenses?: string[];
         certificates?: string[];
         qualificationCodes?: string[];
+        watchPreferences?: WatchPreferences;
       };
     }) => {
       setFullName(data.user?.fullName ?? '');
@@ -84,6 +78,11 @@ export default function ProfilPage() {
         setCertificates(knownCerts);
         setCustomCertificates(extraCerts.join(', '));
         setQualificationCodesText((p.qualificationCodes ?? []).join(', '));
+        const watch = p.watchPreferences ?? EMPTY_WATCH_PREFERENCES;
+        setWatchTitles(watch.titles.join(', '));
+        setWatchInstitutions(watch.institutions.join(', '));
+        setWatchCities(watch.cities);
+        setWatchRegions(watch.regions);
         setScenarioScore(p.kpssScore !== null && p.kpssScore !== undefined ? String(p.kpssScore) : '');
         setScenarioCity(p.residenceCity ?? '');
         setScenarioLicenses(p.driverLicenses ?? []);
@@ -310,6 +309,12 @@ export default function ProfilPage() {
           driverLicenses,
           certificates: Array.from(new Set(combinedCerts)),
           qualificationCodes: Array.from(new Set(codes)),
+          watchPreferences: {
+            titles: watchTitles.split(',').map((title) => title.trim()).filter(Boolean),
+            institutions: watchInstitutions.split(',').map((name) => name.trim()).filter(Boolean),
+            cities: watchCities,
+            regions: watchRegions,
+          },
         }),
       });
 
@@ -649,6 +654,87 @@ export default function ProfilPage() {
                 className="w-full min-h-[44px] px-3 py-2 text-sm font-mono border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 tabular-nums"
               />
             </div>
+
+            <fieldset className="border border-slate-300 dark:border-slate-700 p-4 space-y-4 min-w-0">
+              <legend className="px-1 text-sm font-bold">Takip tercihleri</legend>
+              <div>
+                <label htmlFor="watch-titles" className="block text-sm font-semibold">Kadro unvanları</label>
+                <input
+                  id="watch-titles"
+                  value={watchTitles}
+                  onChange={(event) => setWatchTitles(event.target.value)}
+                  placeholder="Tıbbi sekreterlik, büro personeli, kâtiplik"
+                  className="mt-1 w-full min-h-[44px] px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                />
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  Birden fazla unvanı virgülle ayırın. Boşsa tüm kadrolar izlenir.
+                </p>
+              </div>
+              <fieldset>
+                <legend className="text-sm font-semibold">Görev bölgeleri</legend>
+                <div className="flex flex-wrap gap-x-4">
+                  {(Object.keys(WATCH_REGIONS) as WatchRegion[]).map((region) => (
+                    <label key={region} className="inline-flex min-h-[44px] items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={watchRegions.includes(region)}
+                        onChange={(event) => setWatchRegions(event.target.checked
+                          ? [...watchRegions, region] : watchRegions.filter((item) => item !== region))}
+                      />
+                      {region}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div>
+                <label htmlFor="watch-city" className="block text-sm font-semibold">Görev illeri</label>
+                <select
+                  id="watch-city"
+                  value=""
+                  onChange={(event) => setWatchCities([...watchCities, event.target.value])}
+                  className="mt-1 w-full min-h-[44px] px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                >
+                  <option value="" disabled>İl ekle</option>
+                  {TURKISH_CITIES.filter((city) => !watchCities.includes(city)).map((city) => (
+                    <option key={city} value={city}>{city}</option>
+                  ))}
+                </select>
+                {watchCities.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {watchCities.map((city) => (
+                      <button
+                        key={city}
+                        type="button"
+                        aria-label={city + ' ilini kaldır'}
+                        onClick={() => setWatchCities(watchCities.filter((item) => item !== city))}
+                        className="min-h-[44px] px-2 text-xs border border-slate-300 dark:border-slate-700"
+                      >
+                        {city} ×
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  Bölge ve il seçimleriniz birlikte izlenir. İkisi de boşsa tüm iller izlenir.
+                </p>
+              </div>
+              <div>
+                <label htmlFor="watch-institutions" className="block text-sm font-semibold">Kurumlar</label>
+                <input
+                  id="watch-institutions"
+                  value={watchInstitutions}
+                  onChange={(event) => setWatchInstitutions(event.target.value)}
+                  placeholder="Tüm kamu kurumları"
+                  className="mt-1 w-full min-h-[44px] px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                />
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  Belirli kurumları izlemek için adlarını virgülle ayırın.
+                </p>
+              </div>
+              <Link href="/ayarlar" className="inline-flex min-h-[44px] items-center text-sm font-semibold underline">
+                Bildirim ayarları
+              </Link>
+            </fieldset>
 
             <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
               <button

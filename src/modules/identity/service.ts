@@ -1,3 +1,5 @@
+import { TURKISH_CITIES, WATCH_REGIONS, type WatchPreferences } from '@/data/locations';
+import { normalizeTrSearch } from '@/lib/turkish';
 import type { MilitaryStatus } from '@/modules/announcements/types';
 import type {
   AuthTokenPurpose,
@@ -312,6 +314,7 @@ export interface ProfileUpdateInput {
   driverLicenses?: string[];
   certificates?: string[];
   qualificationCodes?: string[];
+  watchPreferences?: WatchPreferences;
 }
 
 function normalizeStringList(values: unknown): string[] {
@@ -324,6 +327,28 @@ function normalizeStringList(values: unknown): string[] {
     }
   }
   return Array.from(unique);
+}
+
+function validateWatchPreferences(input: WatchPreferences): WatchPreferences {
+  const lists = [input?.titles, input?.cities, input?.regions, input?.institutions];
+  if (lists.some((list) => !Array.isArray(list) || list.length > 81 ||
+    list.some((value) => typeof value !== 'string' || !value.trim() || value.length > 120))) {
+    throw new IdentityError('INVALID_WATCH_PREFERENCES', 400, 'İlan tercihlerini kontrol edin.');
+  }
+
+  const cities = normalizeStringList(input.cities).map((city) =>
+    TURKISH_CITIES.find((known) => normalizeTrSearch(known) === normalizeTrSearch(city)));
+  if (cities.some((city) => !city) ||
+      input.regions.some((region) => !Object.hasOwn(WATCH_REGIONS, region))) {
+    throw new IdentityError('INVALID_WATCH_LOCATION', 400, 'Geçerli bir il veya bölge seçin.');
+  }
+
+  return {
+    titles: normalizeStringList(input.titles),
+    cities: [...new Set(cities.filter((city) => city !== undefined))],
+    regions: [...new Set(input.regions)],
+    institutions: normalizeStringList(input.institutions),
+  };
 }
 
 export async function updateUserProfile(
@@ -375,6 +400,10 @@ export async function updateUserProfile(
       nextScore = Math.round(input.kpssScore * 100) / 100;
     }
   }
+
+  const watchPreferences = input.watchPreferences === undefined
+    ? current.watchPreferences
+    : validateWatchPreferences(input.watchPreferences);
 
   let updatedUser: User | null = null;
   if (input.fullName !== undefined || input.phone !== undefined) {
@@ -428,6 +457,7 @@ export async function updateUserProfile(
       input.qualificationCodes !== undefined
         ? normalizeStringList(input.qualificationCodes)
         : current.qualificationCodes,
+    ...(watchPreferences ? { watchPreferences } : {}),
     updatedAt: now,
   };
 

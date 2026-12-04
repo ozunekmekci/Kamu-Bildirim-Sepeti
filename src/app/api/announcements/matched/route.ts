@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     db.listAnnouncements({ status: 'acik' }),
   ]);
 
-  const evaluated = matchAnnouncementsForProfile(profile, openAnnouncements);
+  const evaluated = matchAnnouncementsForProfile(profile, openAnnouncements, true);
   const matched = evaluated.filter((item) => item.evaluation.eligible);
   const locked = !billing.entitlements.canUseProfileMatch;
   const profileConfigured = Boolean(
@@ -35,7 +35,8 @@ export async function GET(request: Request) {
       profile.kpssScoreType ||
       profile.kpssScore !== null ||
       profile.residenceCity ||
-      profile.qualificationCodes.length > 0,
+      profile.qualificationCodes.length > 0 ||
+      Object.values(profile.watchPreferences ?? {}).some((values) => values.length > 0),
   );
 
   return NextResponse.json(

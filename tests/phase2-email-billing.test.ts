@@ -196,9 +196,13 @@ describe('Phase 2 email adapters and instant announcement alerts', () => {
     const matchingAnnouncement: Announcement = {
       ...openBase,
       id: 'new-match-1',
+      isDemo: false,
+      enrichmentStatus: 'enriched',
+      deadlineAt: '2099-12-31',
       title: 'Yeni Uygun İlan',
       status: 'acik',
       criteria: {
+        requirementsReviewed: true,
         educationLevels: ['lisans'],
         kpssScoreTypes: ['P3'],
         minKpssScore: 70,

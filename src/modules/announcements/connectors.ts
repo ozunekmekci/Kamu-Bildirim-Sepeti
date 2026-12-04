@@ -1,3 +1,4 @@
+import { canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
 import { normalizeTrSearch, toTurkishUpper } from '@/lib/turkish';
 import {
   OFFICIAL_SOURCE_URLS,
@@ -89,13 +90,7 @@ async function fetchWithTimeout(
   init: RequestInit,
   timeoutMs: number
 ): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetchFn(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  return fetchFn(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 }
 
 /**
@@ -556,6 +551,7 @@ export async function enrichKariyerKapisiDetail(
   const positions: AnnouncementPosition[] = [];
   const allEvaluationSteps: NonNullable<KariyerAltilanRow['degerlemeAsamaList']> = [];
   const combinedPositionTexts: string[] = [];
+  let allPositionsReviewed = true;
 
   for (let altIdx = 0; altIdx < altilanList.length; altIdx++) {
     const alt = altilanList[altIdx];
@@ -598,6 +594,7 @@ export async function enrichKariyerKapisiDetail(
     });
 
     const posCriteria = extractCriteriaFromText(cleanedAltText, baseAnnouncement.city);
+    allPositionsReviewed &&= canVerifyRequirements(posCriteria, cleanedAltText);
     const eduLevel =
       extractPrimaryEducationLevel(cleanedAltText) ??
       posCriteria.educationLevels[0] ??
@@ -638,6 +635,11 @@ export async function enrichKariyerKapisiDetail(
         evaluationMethod,
         isInterviewFree: posClass.examType === 'kpss_only',
         requirementsSummary,
+        criteria: {
+          ...posCriteria,
+          cities: [city],
+          maxAge: maxAge ?? posCriteria.maxAge,
+        },
       });
     }
   }
@@ -743,7 +745,12 @@ export async function enrichKariyerKapisiDetail(
     nonEmptyString(preview?.birimAdi) ?? baseAnnouncement.organizationUnit ?? null;
 
   const enrichmentStatus: EnrichmentStatus =
-    preview && altilanOutcome.status === 'fulfilled' ? 'enriched' : 'partial';
+    preview && Array.isArray(altilanOutcome.status === 'fulfilled' ? altilanOutcome.value : null)
+      ? 'enriched'
+      : 'partial';
+  const requirementsReviewed = enrichmentStatus === 'enriched' && Boolean(cleanPreviewText) &&
+    !hasReviewOnlyConditions(cleanPreviewText) &&
+    (positions.length > 0 ? allPositionsReviewed : canVerifyRequirements(textCriteria, cleanPreviewText));
 
   const summary = cleanPreviewText
     ? cleanPreviewText.slice(0, 320)
@@ -764,6 +771,10 @@ export async function enrichKariyerKapisiDetail(
     positions,
     positionsCount: positions.length,
     criteria: {
+      requirementsReviewed,
+      maxAge: extractMaxAgeFromText(cleanPreviewText),
+      gender: textCriteria.gender,
+      extractedTextExcerpt: cleanPreviewText.slice(0, 1600),
       educationLevels: mergedEducation,
       kpssScoreTypes: mergedScoreTypes,
       minKpssScore,
@@ -827,6 +838,16 @@ export function parseSbbKamuIlanHtml(
 
   let match: RegExpExecArray | null;
   while ((match = anchorRegex.exec(scopeHtml)) !== null) {
+    const liStart = scopeHtml.lastIndexOf('<li', match.index);
+    const prefix = liStart >= 0 ? scopeHtml.slice(liStart, match.index) : '';
+    const listedLabel = prefix.match(/<time\b[^>]*>\s*<h4>([^<]+)<\/h4>\s*<h3>([^<]+)<\/h3>/i);
+    let sourceListedOn = listedLabel
+      ? parseTurkishDateRange(listedLabel[1] + ' ' + listedLabel[2], fallbackYear).startDate
+      : null;
+    if (sourceListedOn && sourceListedOn > refDate) {
+      sourceListedOn = parseTurkishDateRange(listedLabel![1] + ' ' + listedLabel![2], fallbackYear - 1).startDate;
+    }
+
     const rawHref = decodeHtmlEntities(match[2]).trim();
     const innerHtml = match[3];
 
@@ -888,6 +909,7 @@ export function parseSbbKamuIlanHtml(
       status: computeStatus(deadlineAt, refDate),
       publishedAt,
       deadlineAt,
+      sourceListedOn,
       quota,
       summary: `${institution} - ${title}${dateRangeRaw ? ` (${dateRangeRaw})` : ''}`.slice(0, 220),
       criteria,
@@ -1429,6 +1451,8 @@ export interface FetchAllOfficialV2Options {
   checkpoints?: Record<string, SourceCheckpoint | undefined>;
   maxIskurCities?: number;
   includeResmiGazete?: boolean;
+  priorityOnly?: boolean;
+  skipSources?: ReadonlySet<string>;
 }
 
 export interface FetchAllOfficialV2Result {
@@ -1452,24 +1476,33 @@ export async function fetchAllOfficialSourcesV2(
   const checkpoints = options?.checkpoints ?? {};
   const includeResmiGazete = options?.includeResmiGazete ?? true;
 
+  async function loadPrioritySource(load: () => Promise<ConnectorFetchResult>) {
+    const result = await load();
+    const issue = result.checkpoint.lastError;
+    if (options?.priorityOnly && issue && /zaman aşımı|HTTP (?:408|5\d\d)|fetch failed|ECONNRESET/i.test(issue)) {
+      return load();
+    }
+    return result;
+  }
+
   const [kkRes, sbbRes, iskurRes, rgRes] = await Promise.all([
-    fetchKariyerKapisiApi(fetcher, {
+    options?.skipSources?.has('kariyer_kapisi') ? Promise.resolve(null) : loadPrioritySource(() => fetchKariyerKapisiApi(fetcher, {
       timeoutMs,
       referenceDate,
       previousCheckpoint: checkpoints.kariyer_kapisi ?? null,
-    }),
-    fetchSbbKamuIlan(fetcher, {
+    })),
+    options?.skipSources?.has('sbb') ? Promise.resolve(null) : loadPrioritySource(() => fetchSbbKamuIlan(fetcher, {
       timeoutMs,
       referenceDate,
       previousCheckpoint: checkpoints.sbb ?? null,
-    }),
-    fetchIskurKamuMemur(fetcher, {
+    })),
+    options?.priorityOnly ? Promise.resolve(null) : fetchIskurKamuMemur(fetcher, {
       timeoutMs,
       referenceDate,
       maxCities: options?.maxIskurCities,
       previousCheckpoint: checkpoints.iskur ?? null,
     }),
-    includeResmiGazete
+    includeResmiGazete && !options?.priorityOnly
       ? fetchResmiGazeteRecruitment(fetcher, {
           timeoutMs,
           referenceDate,
@@ -1479,23 +1512,23 @@ export async function fetchAllOfficialSourcesV2(
   ]);
 
   const rawItems: Announcement[] = [
-    ...kkRes.items,
-    ...sbbRes.items,
-    ...iskurRes.items,
+    ...(kkRes?.items ?? []),
+    ...(sbbRes?.items ?? []),
+    ...(iskurRes?.items ?? []),
     ...(rgRes?.items ?? []),
   ];
 
   const errors: FetchErrorItem[] = [
-    ...(kkRes.error ? [kkRes.error] : []),
-    ...(sbbRes.error ? [sbbRes.error] : []),
-    ...iskurRes.errors,
+    ...(kkRes?.error ? [kkRes.error] : []),
+    ...(sbbRes?.error ? [sbbRes.error] : []),
+    ...(iskurRes?.errors ?? []),
     ...(rgRes?.error ? [rgRes.error] : []),
   ];
 
   const sourceCheckpoints: SourceCheckpoint[] = [
-    kkRes.checkpoint,
-    sbbRes.checkpoint,
-    iskurRes.checkpoint,
+    ...(kkRes ? [kkRes.checkpoint] : []),
+    ...(sbbRes ? [sbbRes.checkpoint] : []),
+    ...(iskurRes ? [iskurRes.checkpoint] : []),
     ...(rgRes ? [rgRes.checkpoint] : []),
   ];
 

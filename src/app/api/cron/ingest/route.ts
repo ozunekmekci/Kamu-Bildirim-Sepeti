@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { withApplicationStatus } from '@/modules/announcements/application-status';
+import { listAlertCandidates } from '@/modules/tracking/announcement-alerts';
 import { saveIngestedSourceCheckpoints } from '@/modules/announcements/service';
 import type {
   Announcement,
@@ -23,11 +23,13 @@ interface IngestRequestPayload {
   checkpoints?: unknown;
   sourceErrors?: unknown;
   triggeredBy?: unknown;
+  stage?: unknown;
 }
 
 function authorizeCronRequest(request: Request): NextResponse | null {
-  const expectedSecret = process.env.CRON_SECRET?.trim();
-  if (!expectedSecret && process.env.NODE_ENV === 'production') {
+  const secrets = [process.env.SOURCE_INGEST_SECRET, process.env.CRON_SECRET]
+    .map((value) => value?.trim()).filter(Boolean);
+  if (secrets.length === 0 && process.env.NODE_ENV === 'production') {
     return NextResponse.json(
       {
         error: 'Senkronizasyon gizli anahtarı (CRON_SECRET) yapılandırılmamış.',
@@ -36,10 +38,10 @@ function authorizeCronRequest(request: Request): NextResponse | null {
       { status: 503 },
     );
   }
-  if (expectedSecret) {
+  if (secrets.length > 0) {
     const authHeader = request.headers.get('authorization') ?? '';
     const cronHeader = request.headers.get('x-cron-secret') ?? '';
-    if (authHeader !== `Bearer ${expectedSecret}` && cronHeader !== expectedSecret) {
+    if (!secrets.some((secret) => authHeader === `Bearer ${secret}` || cronHeader === secret)) {
       return NextResponse.json(
         { error: 'Yetkisiz veri aktarım isteği.', code: 'UNAUTHORIZED' },
         { status: 401 },
@@ -61,7 +63,8 @@ export async function GET(request: Request) {
     excludeDemo: true,
   });
   const enrichedIds = announcements
-    .filter((item) => item.enrichmentStatus === 'enriched')
+    .filter((item) => (item.enrichmentStatus === 'enriched' &&
+      item.criteria.requirementsReviewed !== undefined) || item.status === 'kapali')
     .map((item) => item.id);
 
   return NextResponse.json(
@@ -110,37 +113,19 @@ export async function POST(request: Request) {
       : 'remote_ingest';
 
   const db = await getDb();
-  const existingAnnouncements = await db.listAnnouncements({
-    status: 'hepsi',
-    excludeDemo: false,
-  });
-  const existingIds = new Set(existingAnnouncements.map((item) => item.id));
-
+  const positionMap = body.positionsByAnnouncementId && typeof body.positionsByAnnouncementId === 'object'
+    ? body.positionsByAnnouncementId as Record<string, AnnouncementPosition[]>
+    : {};
+  let positionsSaved = 0;
   const incomingItems = body.items
     .filter((item): item is Announcement => Boolean(item) && typeof item === 'object')
-    .map((item) => ({
-      ...item,
-      isDemo: false,
-    }));
-
-  const upsertRes = await db.upsertAnnouncements(incomingItems);
-
-  let positionsSaved = 0;
-  if (
-    body.positionsByAnnouncementId &&
-    typeof body.positionsByAnnouncementId === 'object' &&
-    !Array.isArray(body.positionsByAnnouncementId)
-  ) {
-    const entries = Object.entries(
-      body.positionsByAnnouncementId as Record<string, unknown>,
-    );
-    for (const [announcementId, rawPositions] of entries) {
-      if (!announcementId || !Array.isArray(rawPositions)) continue;
-      const positions = rawPositions as AnnouncementPosition[];
-      await db.replaceAnnouncementPositions(announcementId, positions);
-      positionsSaved += positions.length;
-    }
-  }
+    .map((item) => {
+      const positions = positionMap[item.id];
+      const persist = item.enrichmentStatus === 'enriched' && Array.isArray(positions);
+      if (persist) positionsSaved += positions.length;
+      return { ...item, isDemo: false, positions: persist ? positions : undefined };
+    });
+  const upsertRes = await db.upsertAnnouncements(incomingItems, { persistPositions: true });
 
   const checkpoints = (Array.isArray(body.checkpoints) ? body.checkpoints : []).filter(
     (cp): cp is SourceCheckpoint => Boolean(cp) && typeof cp.source === 'string' &&
@@ -157,19 +142,18 @@ export async function POST(request: Request) {
   }
   const pruneRes = await db.pruneNoisyAndDemoProductionRows();
   const expiredCount = await db.markExpiredAnnouncements();
-  await saveIngestedSourceCheckpoints(db, checkpoints);
+  await saveIngestedSourceCheckpoints(db, checkpoints, triggeredBy);
 
-  const alertCandidates = incomingItems.filter(
-    (item) => !existingIds.has(item.id) && (item.noticeType ?? 'ilan') === 'ilan' &&
-      !withApplicationStatus(item).cancellationUrl,
-  );
-
+  const listingsOnly = body.stage === 'listings';
   const emailAdapter = createEmailAdapter();
   const pushAdapter = createWebPushAdapter();
-
-  const reminders = await dispatchPendingReminders(db, emailAdapter);
-  const newAlerts = await dispatchNewAnnouncementAlerts(db, alertCandidates, emailAdapter);
-  const pushAlerts = await dispatchPushForNewAnnouncements(db, alertCandidates, pushAdapter);
+  const alertCandidates = listingsOnly ? [] : await listAlertCandidates(db);
+  const reminders = listingsOnly ? { processedUsers: 0, sentCount: 0 }
+    : await dispatchPendingReminders(db, emailAdapter);
+  const newAlerts = listingsOnly ? { processedUsers: 0, sentCount: 0 }
+    : await dispatchNewAnnouncementAlerts(db, alertCandidates, emailAdapter);
+  const pushAlerts = listingsOnly ? { processedUsers: 0, sentCount: 0, prunedCount: 0 }
+    : await dispatchPushForNewAnnouncements(db, alertCandidates, pushAdapter);
 
   const finishedAt = new Date().toISOString();
   const syncedCount = upsertRes.inserted + upsertRes.updated;

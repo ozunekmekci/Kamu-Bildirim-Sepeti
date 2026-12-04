@@ -3,6 +3,16 @@
 **Son Güncelleme:** 2026-12-04  
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Öncelikli Kaynak Aktarımı ve Aday Takibi
+
+- SBB ve Kariyer Kapısı için `npm run sync:remote -- --priority-only`, geçici kaynak hatasında bir kez daha dener. İlan listesi ve kaynak ölçümleri PDF/OCR öncesinde D1'e aktarılır. Arka plan işleminde kadro ve ilan şartları birlikte yazılır. Worker aynı kaynağın son tam öncelikli aktarımı 12 dakikadan yeniyse yinelenen çekimi atlar.
+- `0006_candidate_watch.sql`, profilde çoklu unvan, il, bölge ve isteğe bağlı kurumları saklar. Uygunluk ve tercihler aynı kadroda aranır. İlan şartı okunmamışsa, belirsizse veya profil kritik şartı karşılaştırmaya yetmiyorsa uygunluk bildirimi bekler.
+- Web Push mesajı kadroyu, eşleşme gerekçesini ve başvuru tarihini taşır. İlan detayına ve tarayıcı destekliyorsa resmî kaynağa geçiş sunar. Aday, ilan ve tarayıcı aboneliği başına kalıcı teslim kaydı, eşzamanlı denemeyi önler. Geçici hata beş dakika sonra tekrar işlenebilir. Aynı iletinin tarayıcıda birikmemesi için Web Push konusu ve bildirim etiketi kullanılır.
+- Öncelikli çalıştırıcı Linux `systemd` kullanıcı servisiyle tutulur. `scripts/systemd/` şablonları beş dakikalık kurulum içindir. Çalıştırıcı kodu `~/.local/share/kamu-bildirim-sepeti/collector` altında doğrulanmış bir Git revizyonundan, Node ve sabitlenen paketlerle çalışır. İlan aktarımına özel `SOURCE_INGEST_SECRET` değeri Worker ve izinleri 600 olan `~/.config/kamu-bildirim-sepeti/priority-source.env` dosyasında tutulur. İzleme için `systemctl --user list-timers kbs-priority-source.timer` ve `journalctl --user -u kbs-priority-source.service` kullanılır.
+- Yerel canlı gözlem 4 Aralık 18:51 TSİ'de 132 SBB ve 35 Kariyer Kapısı kaydı gösterdi. SBB portalındaki listeleme günü ile başvuru başlangıcı ayrı alanlardır. Kariyer Kapısı liste uç noktasında başvuru ve onay tarihleri görüldü, kesin yayın saati doğrulanamadı.
+
+- 425 Vitest testi, lint, tip kontrolü, Next.js ve Worker derlemesi, Wrangler paket provası ve Chromium denetimi geçti. Yerel D1 üzerinde aynı ilan önce inceleme bekledi, kadro ayrıntısı kaydedilince Ege tercihiyle eşleşti. İki tarayıcıyla eşzamanlı denemede kabul edilen hedefe tekrar gönderilmedi. 390×844 tarayıcıda gerçek profil formuyla üç unvan ve Ege tercihi kaydedildi.
+
 ## Aday Takip Akışı ve Kaynak Ölçümleri
 
 - [Yol haritası](ROADMAP.md#adayın-takip-akışı), adayın profilinden kadro bazında gerekçeli eşleşmeye ve tekrar denenebilir Web Push teslimine giden aşamaları tanımlıyor.

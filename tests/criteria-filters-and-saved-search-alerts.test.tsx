@@ -351,6 +351,7 @@ describe('Saved-search email & Web Push alert dispatch with deduplication', () =
     const db = resetMemoryDb();
     const bozkoy = buildEnrichedBozkoyAnnouncement();
     const onlisans = buildOnlisansAnnouncement();
+    const alertTime = new Date('2026-11-27T11:00:00Z');
 
     const { user: premiumUser } = await registerUser(db, {
       email: 'premium-alarm@example.com',
@@ -412,7 +413,7 @@ describe('Saved-search email & Web Push alert dispatch with deduplication', () =
     const emailAdapter = new InMemoryEmailAdapter();
     const pushAdapter = new InMemoryWebPushAdapter();
 
-    const firstEmail = await dispatchNewAnnouncementAlerts(db, [bozkoy, onlisans], emailAdapter);
+    const firstEmail = await dispatchNewAnnouncementAlerts(db, [bozkoy, onlisans], emailAdapter, alertTime);
     expect(firstEmail.sentCount).toBe(1);
     expect(emailAdapter.sent).toHaveLength(1);
     expect(emailAdapter.sent[0].to).toBe('premium-alarm@example.com');
@@ -421,11 +422,11 @@ describe('Saved-search email & Web Push alert dispatch with deduplication', () =
       await db.hasReminderLog(premiumUser.id, bozkoy.id, `saved_search:${search.id}`),
     ).toBe(true);
 
-    const repeatEmail = await dispatchNewAnnouncementAlerts(db, [bozkoy, onlisans], emailAdapter);
+    const repeatEmail = await dispatchNewAnnouncementAlerts(db, [bozkoy, onlisans], emailAdapter, alertTime);
     expect(repeatEmail.sentCount).toBe(0);
     expect(emailAdapter.sent).toHaveLength(1);
 
-    const firstPush = await dispatchPushForNewAnnouncements(db, [bozkoy, onlisans], pushAdapter);
+    const firstPush = await dispatchPushForNewAnnouncements(db, [bozkoy, onlisans], pushAdapter, alertTime);
     expect(firstPush.sentCount).toBe(1);
     expect(pushAdapter.sent).toHaveLength(1);
     expect(pushAdapter.sent[0].payload.title).toContain(search.name);
@@ -434,7 +435,7 @@ describe('Saved-search email & Web Push alert dispatch with deduplication', () =
       await db.hasReminderLog(premiumUser.id, bozkoy.id, `push_saved_search:${search.id}`),
     ).toBe(true);
 
-    const repeatPush = await dispatchPushForNewAnnouncements(db, [bozkoy, onlisans], pushAdapter);
+    const repeatPush = await dispatchPushForNewAnnouncements(db, [bozkoy, onlisans], pushAdapter, alertTime);
     expect(repeatPush.sentCount).toBe(0);
     expect(pushAdapter.sent).toHaveLength(1);
   });
@@ -566,7 +567,7 @@ describe('UI: AnnouncementFeed criteria filters & AnnouncementDetailClient PDF c
     expect(screen.getByText('Cinsiyet')).toBeInTheDocument();
     expect(screen.getByText('Kadın / Erkek')).toBeInTheDocument();
 
-    const pdfSummary = screen.getByText('Resmî İlan PDF Metninden Çıkarılan Şartlar');
+    const pdfSummary = screen.getByText('Resmî İlan Metninden Çıkarılan Şartlar');
     expect(pdfSummary).toBeInTheDocument();
     expect(pdfSummary.closest('details')).not.toBeNull();
     expect(screen.getByText(/BOZKÖY BELEDİYE BAŞKANLIĞI/i)).toBeInTheDocument();

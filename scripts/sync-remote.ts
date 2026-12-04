@@ -20,6 +20,7 @@ export interface SyncRemoteCliOptions {
   pdfLimit: number;
   ocrLimit: number;
   dryRun: boolean;
+  priorityOnly?: boolean;
 }
 
 export type PdfTextExtractorFn = (
@@ -72,9 +73,14 @@ export function parseSyncRemoteArgs(
   let pdfLimit = DEFAULT_PDF_LIMIT;
   let ocrLimit = DEFAULT_OCR_LIMIT;
   let dryRun = false;
+  let priorityOnly = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === '--priority-only') {
+      priorityOnly = true;
+      continue;
+    }
     if (arg === '--dry-run') {
       dryRun = true;
       continue;
@@ -129,6 +135,7 @@ export function parseSyncRemoteArgs(
     pdfLimit,
     ocrLimit,
     dryRun,
+    ...(priorityOnly ? { priorityOnly } : {}),
   };
 }
 
@@ -186,6 +193,7 @@ async function enrichKariyerBatch(
   items: Announcement[],
   enrichLimit: number,
   fetcher?: typeof fetch,
+  skipIds: ReadonlySet<string> = new Set(),
 ): Promise<{
   items: Announcement[];
   positionsByAnnouncementId: Record<string, AnnouncementPosition[]>;
@@ -200,7 +208,7 @@ async function enrichKariyerBatch(
   const candidateIndices: number[] = [];
   for (let i = 0; i < updatedItems.length; i += 1) {
     const item = updatedItems[i];
-    if (item.source === 'kariyer_kapisi' && extractKariyerGuid(item)) {
+    if (item.source === 'kariyer_kapisi' && !skipIds.has(item.id) && extractKariyerGuid(item)) {
       candidateIndices.push(i);
       if (candidateIndices.length >= enrichLimit) break;
     }
@@ -373,31 +381,110 @@ export async function runSyncRemote(
   fetcher?: typeof fetch,
   deps?: RunSyncRemoteDeps,
 ): Promise<void> {
-  const v2 = await fetchAllOfficialSourcesV2(fetcher, {
-    timeoutMs: 12_000,
-  });
+  const cronSecret = env.SOURCE_INGEST_SECRET?.trim() || env.CRON_SECRET?.trim();
+  const fetchFn = resolveFetchFn(fetcher);
+  if (!fetchFn) throw new Error('Global fetch is unavailable in this runtime.');
+  const requests = fetchFn;
+  if (!options.dryRun && !cronSecret) throw new Error('A source ingest secret is required.');
 
-  const kkEnriched = await enrichKariyerBatch(v2.items, options.enrichLimit, fetcher);
-
-  const cronSecret = env.CRON_SECRET?.trim();
-  const skipIds =
+  const [v2, skipIds] = await Promise.all([
+    fetchAllOfficialSourcesV2(fetchFn, { timeoutMs: 12_000, priorityOnly: options.priorityOnly }),
     deps?.alreadyEnrichedIds ??
-    (!options.dryRun && cronSecret && options.pdfLimit > 0
-      ? await fetchAlreadyEnrichedIds(options.target, cronSecret, fetcher)
-      : new Set<string>());
+      (!options.dryRun && cronSecret && (options.pdfLimit > 0 || options.enrichLimit > 0)
+        ? fetchAlreadyEnrichedIds(options.target, cronSecret, fetchFn)
+        : new Set<string>()),
+  ]);
+  const trigger = options.priorityOnly ? 'priority_source_runner' : 'github_actions_sync_remote';
+  let totalInserted = 0;
+  let totalUpdated = 0;
+  let totalPositionsSaved = 0;
+  let chunks = 0;
 
-  const pdfEnriched = await enrichPdfBatch(kkEnriched.items, {
-    pdfLimit: options.pdfLimit,
-    ocrLimit: options.ocrLimit,
-    skipIds,
-    fetcher,
-    pdfExtractor: deps?.pdfExtractor,
-  });
+  async function ingest(
+    items: Announcement[],
+    positions: Record<string, AnnouncementPosition[]>,
+    includeCheckpoints: boolean,
+  ) {
+    for (let i = 0; i < Math.max(items.length, 1); i += INGEST_CHUNK_SIZE) {
+      const chunk = items.slice(i, i + INGEST_CHUNK_SIZE);
+      const isLastChunk = i + INGEST_CHUNK_SIZE >= items.length;
+      const body = JSON.stringify({
+        items: chunk,
+        positionsByAnnouncementId: Object.fromEntries(
+          chunk.filter((item) => positions[item.id]).map((item) => [item.id, positions[item.id]]),
+        ),
+        checkpoints: isLastChunk && includeCheckpoints ? v2.sourceCheckpoints : [],
+        sourceErrors: isLastChunk && includeCheckpoints ? v2.errors : [],
+        triggeredBy: trigger,
+        stage: includeCheckpoints ? 'listings' : 'details',
+      });
+      const request = () => requests(options.target + '/api/cron/ingest', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + cronSecret,
+        },
+        body,
+        signal: AbortSignal.timeout(30_000),
+      });
 
-  const positionsByAnnouncementId: Record<string, AnnouncementPosition[]> = {
+      let response = await request().catch(() => null);
+      if (!response || response.status >= 500 || response.status === 408) {
+        await response?.body?.cancel().catch(() => {});
+        response = await request();
+      }
+      if (!response.ok) {
+        const message = redactSecret(await response.text().catch(() => ''), cronSecret).slice(0, 240);
+        throw new Error('Remote ingest failed with HTTP ' + response.status + ' ' + message);
+      }
+
+      const result = (await response.json()) as {
+        inserted?: number; updated?: number; positionsSaved?: number;
+      };
+      chunks += 1;
+      totalInserted += result.inserted ?? 0;
+      totalUpdated += result.updated ?? 0;
+      totalPositionsSaved += result.positionsSaved ?? 0;
+    }
+  }
+
+  if (!options.dryRun) {
+    await ingest(v2.items, {}, true);
+    console.log(JSON.stringify({
+      stage: 'source_ingest',
+      inserted: totalInserted,
+      updated: totalUpdated,
+      checkpoints: v2.sourceCheckpoints.map(({ source, lastSuccessfulFetchAt, lastError }) =>
+        ({ source, lastSuccessfulFetchAt, lastError })),
+    }));
+  }
+
+  // Cycle through pending detail records so an unreadable first page cannot starve the rest.
+  const offset = v2.items.length ? Math.floor(Date.now() / 300_000) % v2.items.length : 0;
+  const candidates = [...v2.items.slice(offset), ...v2.items.slice(0, offset)]
+    .filter((item) => item.enrichmentStatus !== 'enriched' && item.status === 'acik' &&
+      (item.noticeType ?? 'ilan') === 'ilan');
+  const [kkEnriched, pdfEnriched] = await Promise.all([
+    enrichKariyerBatch(candidates, options.enrichLimit, fetchFn, skipIds),
+    enrichPdfBatch(candidates, {
+      pdfLimit: options.pdfLimit,
+      ocrLimit: options.ocrLimit,
+      skipIds,
+      fetcher: fetchFn,
+      pdfExtractor: deps?.pdfExtractor,
+    }),
+  ]);
+
+  const positionsByAnnouncementId = {
     ...kkEnriched.positionsByAnnouncementId,
     ...pdfEnriched.positionsByAnnouncementId,
   };
+  const enrichedItems = [...kkEnriched.items, ...pdfEnriched.items].filter(
+    (item) => item.enrichmentStatus === 'enriched',
+  );
+  if (!options.dryRun && enrichedItems.length > 0) {
+    await ingest(enrichedItems, positionsByAnnouncementId, false);
+  }
 
   const totalPositions = Object.values(positionsByAnnouncementId).reduce(
     (sum, list) => sum + list.length,
@@ -417,6 +504,7 @@ export async function runSyncRemote(
           ocrUsedCount: pdfEnriched.ocrUsedCount,
           pdfSkippedCount: pdfEnriched.skippedCount,
           positionsCount: totalPositions,
+          reviewedCount: enrichedItems.filter((item) => item.criteria.requirementsReviewed).length,
           errorsCount: v2.errors.length,
           checkpoints: v2.sourceCheckpoints.map((cp) => ({
             source: cp.source,
@@ -432,81 +520,12 @@ export async function runSyncRemote(
     return;
   }
 
-  if (!cronSecret) {
-    throw new Error('CRON_SECRET environment variable is required for remote ingest.');
-  }
-
-  const fetchFn = resolveFetchFn(fetcher);
-  if (!fetchFn) {
-    throw new Error('Global fetch is unavailable in this runtime.');
-  }
-
-  const endpoint = `${options.target}/api/cron/ingest`;
-  const chunks: Announcement[][] = [];
-  if (pdfEnriched.items.length === 0) {
-    chunks.push([]);
-  } else {
-    for (let i = 0; i < pdfEnriched.items.length; i += INGEST_CHUNK_SIZE) {
-      chunks.push(pdfEnriched.items.slice(i, i + INGEST_CHUNK_SIZE));
-    }
-  }
-
-  let totalInserted = 0;
-  let totalUpdated = 0;
-  let totalPositionsSaved = 0;
-
-  for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx += 1) {
-    const chunkItems = chunks[chunkIdx];
-    const chunkPositions: Record<string, AnnouncementPosition[]> = {};
-    for (const item of chunkItems) {
-      const pos = positionsByAnnouncementId[item.id];
-      if (pos) {
-        chunkPositions[item.id] = pos;
-      }
-    }
-
-    const isLastChunk = chunkIdx === chunks.length - 1;
-    const payload = {
-      items: chunkItems,
-      positionsByAnnouncementId: chunkPositions,
-      checkpoints: isLastChunk ? v2.sourceCheckpoints : [],
-      sourceErrors: isLastChunk ? v2.errors : [],
-      triggeredBy: 'github_actions_sync_remote',
-    };
-
-    const response = await fetchFn(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${cronSecret}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!response.ok) {
-      const rawBody = await response.text().catch(() => '');
-      const safeSnippet = redactSecret(rawBody, cronSecret).slice(0, 240);
-      throw new Error(
-        `Remote ingest failed with HTTP ${response.status}${safeSnippet ? `: ${safeSnippet}` : ''}`,
-      );
-    }
-
-    const resJson = (await response.json()) as {
-      inserted?: number;
-      updated?: number;
-      positionsSaved?: number;
-    };
-    totalInserted += resJson.inserted ?? 0;
-    totalUpdated += resJson.updated ?? 0;
-    totalPositionsSaved += resJson.positionsSaved ?? 0;
-  }
-
   console.log(
     JSON.stringify(
       {
         mode: 'live',
         target: options.target,
-        chunks: chunks.length,
+        chunks,
         dedupedCount: v2.dedupedCount,
         enrichedCount: kkEnriched.enrichedCount,
         pdfEnrichedCount: pdfEnriched.pdfEnrichedCount,
@@ -515,6 +534,7 @@ export async function runSyncRemote(
         inserted: totalInserted,
         updated: totalUpdated,
         positionsSaved: totalPositionsSaved,
+        reviewedCount: enrichedItems.filter((item) => item.criteria.requirementsReviewed).length,
         errorsCount: v2.errors.length,
         sourceIssues: v2.sourceCheckpoints
           .filter((cp) => cp.lastError)
@@ -524,6 +544,9 @@ export async function runSyncRemote(
       2,
     ),
   );
+  if (options.priorityOnly && v2.sourceCheckpoints.some((cp) => cp.lastError)) {
+    throw new Error('At least one priority source could not be read completely.');
+  }
 }
 
 const isDirectEntry =
@@ -534,7 +557,8 @@ if (isDirectEntry) {
   const options = parseSyncRemoteArgs(process.argv.slice(2));
   runSyncRemote(options).catch((err) => {
     const rawMsg = err instanceof Error ? err.message : String(err);
-    console.error('sync-remote failed:', redactSecret(rawMsg, process.env.CRON_SECRET?.trim()));
+    const secret = process.env.SOURCE_INGEST_SECRET?.trim() || process.env.CRON_SECRET?.trim();
+    console.error('sync-remote failed:', redactSecret(rawMsg, secret));
     process.exitCode = 1;
   });
 }

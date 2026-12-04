@@ -1,3 +1,4 @@
+import type { WatchPreferences } from '@/data/locations';
 import type {
   Announcement,
   AnnouncementFilter,
@@ -70,6 +71,7 @@ export interface UserProfile {
   driverLicenses: string[];
   certificates: string[];
   qualificationCodes: string[];
+  watchPreferences?: WatchPreferences;
   updatedAt: string;
 }
 
@@ -163,6 +165,13 @@ export interface SavedSearchRecord {
   createdAt: string;
 }
 
+export interface AlertDeliveryKey {
+  userId: string;
+  announcementId: string;
+  channel: 'email' | 'push';
+  destinationId: string;
+}
+
 export interface ReminderLog {
   id: string;
   userId: string;
@@ -199,6 +208,7 @@ export interface UpsertAnnouncementsResult {
 }
 
 export interface ListAnnouncementsFilter extends AnnouncementFilter {
+  forAlerts?: boolean;
   excludeDemo?: boolean;
 }
 
@@ -233,7 +243,10 @@ export interface DatabaseAdapter {
 
   listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]>;
   getAnnouncementById(id: string): Promise<Announcement | null>;
-  upsertAnnouncements(items: Announcement[]): Promise<UpsertAnnouncementsResult>;
+  upsertAnnouncements(
+    items: Announcement[],
+    options?: { persistPositions?: boolean },
+  ): Promise<UpsertAnnouncementsResult>;
 
   replaceAnnouncementPositions(
     announcementId: string,
@@ -270,6 +283,17 @@ export interface DatabaseAdapter {
   listUsersWithNotificationPrefs(): Promise<
     Array<{ user: StoredUser; prefs: NotificationPreferences }>
   >;
+  claimAlertDelivery(
+    key: AlertDeliveryKey,
+    token: string,
+    now: string,
+    leaseUntil: string,
+  ): Promise<boolean>;
+  finishAlertDelivery(
+    key: AlertDeliveryKey,
+    token: string,
+    outcome: { sentAt: string } | { retryAt: string },
+  ): Promise<void>;
   hasReminderLog(
     userId: string,
     announcementId: string,

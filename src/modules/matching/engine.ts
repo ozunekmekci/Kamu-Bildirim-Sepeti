@@ -1,3 +1,5 @@
+import type { WatchPreferences } from '@/data/locations';
+import { evaluateWatchPreferences } from './preferences';
 import { getDepartmentById } from '@/data/departments';
 import { getQualificationByCode, isSpecialConditionCode } from '@/data/qualifications';
 import { normalizeTr, normalizeTrSearch } from '@/lib/turkish';
@@ -21,6 +23,7 @@ export interface MatchingProfileInput {
   certificates: string[];
   qualificationCodes: string[];
   age?: number | null;
+  watchPreferences?: WatchPreferences;
 }
 
 export interface AnnouncementMatchResult {
@@ -389,9 +392,21 @@ function evaluateSinglePosition(
   const missingReasons: string[] = [];
   const unknownReasons: string[] = [];
 
-  const reqEducationLevels = position.educationLevel
+  const criteria = position.criteria ?? announcement.criteria;
+  const posCity = position.city?.trim() || announcement.city;
+  evaluateWatchPreferences(
+    profile.watchPreferences,
+    position.unvan ?? position.title,
+    posCity,
+    announcement.institution,
+    matchedReasons,
+    missingReasons,
+    unknownReasons,
+  );
+
+  const reqEducationLevels = position.educationLevel && !position.criteria
     ? [position.educationLevel]
-    : announcement.criteria.educationLevels;
+    : criteria.educationLevels;
 
   if (reqEducationLevels.length > 0) {
     if (!profile.educationLevel) {
@@ -407,10 +422,10 @@ function evaluateSinglePosition(
     }
   }
 
-  const reqScoreTypes = position.kpssScoreType
+  const reqScoreTypes = position.kpssScoreType && !position.criteria
     ? [position.kpssScoreType]
-    : announcement.criteria.kpssScoreTypes;
-  const reqMinScore = position.minKpssScore ?? announcement.criteria.minKpssScore;
+    : criteria.kpssScoreTypes;
+  const reqMinScore = position.criteria ? criteria.minKpssScore : position.minKpssScore ?? criteria.minKpssScore;
   const scoreMargin = computeScoreMargin(profile.kpssScore, reqMinScore);
 
   if (reqScoreTypes.length === 0 && reqMinScore === null) {
@@ -443,21 +458,21 @@ function evaluateSinglePosition(
     }
   }
 
-  const posCity = position.city?.trim() || announcement.city;
+  const checkLegacyCity = announcement.criteria.requirementsReviewed !== true && !profile.watchPreferences;
   const isNationwide = !posCity || normalizeTrSearch(posCity) === 'turkiye geneli';
-  if (isNationwide) {
+  if (checkLegacyCity && isNationwide) {
     matchedReasons.push('Türkiye geneli başvuru (ikamet ili uygun)');
-  } else if (!profile.residenceCity) {
+  } else if (checkLegacyCity && !profile.residenceCity) {
     unknownReasons.push(`İkamet ili profilde belirtilmemiş (Kadro ili: ${posCity})`);
-  } else if (normalizeTrSearch(profile.residenceCity) === normalizeTrSearch(posCity)) {
+  } else if (checkLegacyCity && normalizeTrSearch(profile.residenceCity ?? '') === normalizeTrSearch(posCity)) {
     matchedReasons.push(`İkamet ili uyumlu (${profile.residenceCity})`);
-  } else {
+  } else if (checkLegacyCity) {
     missingReasons.push(
       `İkamet ili uyuşmuyor (Kadro: ${posCity}, Profil: ${profile.residenceCity})`,
     );
   }
 
-  if (position.militaryRequired) {
+  if (position.militaryRequired || (position.criteria && criteria.militaryRequired)) {
     if (!profile.militaryStatus) {
       unknownReasons.push('Askerlik durumu profilde belirtilmemiş');
     } else if (profile.militaryStatus === 'yapildi' || profile.militaryStatus === 'muaf') {
@@ -469,29 +484,18 @@ function evaluateSinglePosition(
     }
   }
 
-  if (
-    position.maxAge !== null &&
-    typeof profile.age === 'number' &&
-    Number.isFinite(profile.age)
-  ) {
-    if (profile.age <= position.maxAge) {
-      matchedReasons.push(`Yaş şartı sağlanıyor (<= ${position.maxAge})`);
-    } else {
-      missingReasons.push(
-        `Yaş sınırı aşılıyor (Azami: ${position.maxAge}, Profil: ${profile.age})`,
-      );
-    }
-  }
+  evaluateReviewConditions(profile, position.maxAge ?? criteria.maxAge, criteria.gender,
+    matchedReasons, missingReasons, unknownReasons);
 
   evaluateDriverLicenses(
-    announcement.criteria.driverLicenses,
+    criteria.driverLicenses,
     profile,
     matchedReasons,
     missingReasons,
   );
 
   evaluateCertificates(
-    announcement.criteria.certificates,
+    criteria.certificates,
     profile,
     matchedReasons,
     missingReasons,
@@ -501,7 +505,7 @@ function evaluateSinglePosition(
     evaluateQualificationCodes(
       position.qualificationCodes,
       profile,
-      announcement.criteria.certificates,
+      criteria.certificates,
       matchedReasons,
       missingReasons,
       unknownReasons,
@@ -509,7 +513,7 @@ function evaluateSinglePosition(
   }
 
   evaluateDepartments(
-    announcement.criteria.departments,
+    criteria.departments,
     position.qualificationCodes,
     profile,
     matchedReasons,
@@ -540,10 +544,45 @@ function evaluateSinglePosition(
   };
 }
 
+function evaluateReviewConditions(
+  profile: MatchingProfileInput,
+  maxAge: number | null | undefined,
+  gender: Announcement['criteria']['gender'],
+  matched: string[],
+  missing: string[],
+  unknown: string[],
+): void {
+  if (gender === 'kadin' || gender === 'erkek') {
+    unknown.push('İlandaki cinsiyet şartı ayrıca kontrol edilmeli.');
+  }
+  if (maxAge == null) return;
+  if (typeof profile.age !== 'number' || !Number.isFinite(profile.age)) {
+    unknown.push('Yaş şartı ayrıca kontrol edilmeli (en fazla ' + maxAge + ' yaş).');
+  } else if (profile.age <= maxAge) {
+    matched.push('Yaş şartı sağlanıyor (en fazla ' + maxAge + ' yaş).');
+  } else {
+    missing.push('Yaş sınırı aşılıyor (en fazla ' + maxAge + ' yaş).');
+  }
+}
+
 export function evaluateAnnouncementMatch(
   profile: MatchingProfileInput,
   announcement: Announcement,
+  requireReviewed = false,
 ): MatchEvaluation {
+  if (announcement.enrichmentStatus === 'pending' || announcement.enrichmentStatus === 'partial' ||
+      announcement.criteria.requirementsReviewed === false ||
+      (requireReviewed && !announcement.isDemo && announcement.criteria.requirementsReviewed !== true)) {
+    return {
+      announcementId: announcement.id,
+      eligible: false,
+      matchScore: 0,
+      matchedReasons: [],
+      missingReasons: [],
+      unknownReasons: ['Resmî kadro şartları inceleme bekliyor.'],
+    };
+  }
+
   if (announcement.positions && announcement.positions.length > 0) {
     const evaluatedPositions = announcement.positions.map((pos) =>
       evaluateSinglePosition(profile, announcement, pos),
@@ -575,6 +614,7 @@ export function evaluateAnnouncementMatch(
     const matchedReasons = Array.from(
       new Set([
         `${matchedPositionCount}/${totalPositionCount} kadro profilinizle uyumlu`,
+        ...(eligible ? ['Kadro: ' + bestPosition.result.title] : []),
         ...bestPosition.matchedReasons,
       ]),
     );
@@ -597,6 +637,8 @@ export function evaluateAnnouncementMatch(
   const missingReasons: string[] = [];
   const unknownReasons: string[] = [];
   const { criteria } = announcement;
+  evaluateWatchPreferences(profile.watchPreferences, announcement.title, announcement.city,
+    announcement.institution, matchedReasons, missingReasons, unknownReasons);
 
   // 1. Education level
   if (criteria.educationLevels.length > 0) {
@@ -659,13 +701,14 @@ export function evaluateAnnouncementMatch(
     effectiveCities.length === 0 ||
     effectiveCities.some((c) => normalizeTrSearch(c) === 'turkiye geneli');
 
-  if (isNationwide) {
+  const checkLegacyCity = criteria.requirementsReviewed !== true && !profile.watchPreferences;
+  if (checkLegacyCity && isNationwide) {
     matchedReasons.push('Türkiye geneli başvuru (ikamet ili uygun)');
-  } else if (!profile.residenceCity) {
+  } else if (checkLegacyCity && !profile.residenceCity) {
     unknownReasons.push(
       `İkamet ili profilde belirtilmemiş (İlan ili: ${effectiveCities.join(', ')})`,
     );
-  } else {
+  } else if (checkLegacyCity && profile.residenceCity) {
     const userCity = normalizeTrSearch(profile.residenceCity);
     const cityMatched = effectiveCities.some((c) => normalizeTrSearch(c) === userCity);
     if (cityMatched) {
@@ -706,21 +749,8 @@ export function evaluateAnnouncementMatch(
     missingReasons,
   );
 
-  // 7. Max age (if known on both announcement and profile)
-  if (
-    typeof criteria.maxAge === 'number' &&
-    Number.isFinite(criteria.maxAge) &&
-    typeof profile.age === 'number' &&
-    Number.isFinite(profile.age)
-  ) {
-    if (profile.age <= criteria.maxAge) {
-      matchedReasons.push(`Yaş şartı sağlanıyor (<= ${criteria.maxAge})`);
-    } else {
-      missingReasons.push(
-        `Yaş sınırı aşılıyor (Azami: ${criteria.maxAge}, Profil: ${profile.age})`,
-      );
-    }
-  }
+  evaluateReviewConditions(profile, criteria.maxAge, criteria.gender,
+    matchedReasons, missingReasons, unknownReasons);
 
   // 8. Qualification codes (education + special codes)
   evaluateQualificationCodes(
@@ -763,11 +793,12 @@ export function evaluateAnnouncementMatch(
 export function matchAnnouncementsForProfile(
   profile: MatchingProfileInput,
   announcements: Announcement[],
+  requireReviewed = false,
 ): AnnouncementMatchResult[] {
   return announcements
     .map((announcement) => ({
       announcement,
-      evaluation: evaluateAnnouncementMatch(profile, announcement),
+      evaluation: evaluateAnnouncementMatch(profile, announcement, requireReviewed),
     }))
     .sort((a, b) => {
       if (a.evaluation.eligible !== b.evaluation.eligible) {

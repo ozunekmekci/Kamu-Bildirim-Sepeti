@@ -34,18 +34,25 @@ self.addEventListener('push', (event) => {
       ? payload.url.trim()
       : '/';
 
+  const officialUrl = typeof payload.officialUrl === 'string' &&
+    /^https?:\/\//i.test(payload.officialUrl) ? payload.officialUrl : null;
+
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
       icon: '/icon',
-      data: { url },
+      ...(payload.tag ? { tag: payload.tag, renotify: false } : {}),
+      ...(officialUrl ? { actions: [{ action: 'official', title: 'Resmî ilan' }] } : {}),
+      data: { url, officialUrl },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const rawUrl = event.notification.data && event.notification.data.url;
+  const rawUrl = event.action === 'official'
+    ? event.notification.data?.officialUrl
+    : event.notification.data?.url;
   const targetUrl = typeof rawUrl === 'string' && rawUrl.trim() ? rawUrl.trim() : '/';
 
   event.waitUntil(

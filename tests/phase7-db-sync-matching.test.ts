@@ -89,7 +89,7 @@ describe('Phase 7 DB migrations, adapters, staged sync, matching v2, and API rou
     vi.unstubAllEnvs();
   });
 
-  it('applies SQLite migrations through 0005 with foreign keys and freshness columns', () => {
+  it('applies SQLite migrations through 0006 with foreign keys and freshness columns', () => {
     const migrationsDir = join(process.cwd(), 'migrations');
     const pythonScript = `
 import json, pathlib, sqlite3, sys
@@ -111,7 +111,7 @@ missing = expected_cols - cols
 assert not missing, f"Missing columns: {missing}"
 
 tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()}
-assert {"announcement_positions", "source_checkpoints", "saved_searches"} <= tables
+assert {"announcement_positions", "source_checkpoints", "saved_searches", "announcement_alert_deliveries"} <= tables
 checkpoint_cols = {r[1] for r in conn.execute("PRAGMA table_info(source_checkpoints);")}
 assert {"last_successful_fetch_at", "last_successful_ingest_at"} <= checkpoint_cols
 
@@ -494,6 +494,7 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
 
     const ann = makeLiveAnnouncement({
       id: 'multi-pos-1',
+      enrichmentStatus: 'enriched',
       positions,
       positionsCount: positions.length,
     });

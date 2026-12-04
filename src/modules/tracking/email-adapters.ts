@@ -2,6 +2,7 @@ export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
+  idempotencyKey?: string;
 }
 
 export interface EmailSendResult {
@@ -66,7 +67,9 @@ export class ResendEmailAdapter implements EmailAdapter {
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
           'Content-Type': 'application/json',
+          ...(message.idempotencyKey ? { 'Idempotency-Key': message.idempotencyKey } : {}),
         },
+        signal: AbortSignal.timeout(15_000),
         body: JSON.stringify({
           from: this.from,
           to: [message.to],
@@ -114,6 +117,7 @@ export class MailChannelsEmailAdapter implements EmailAdapter {
       const response = await this.fetchFn('https://api.mailchannels.net/tx/v1/send', {
         method: 'POST',
         headers,
+        signal: AbortSignal.timeout(15_000),
         body: JSON.stringify({
           personalizations: [
             {

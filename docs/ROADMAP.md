@@ -9,7 +9,13 @@ Aday mezuniyet, bölüm veya meslek, KPSS puan türü ve puanını bir kez kayde
 3. **Uygunluğu açıkla.** Eşleşmeyi uygun görünen, şartı karşılamayan ve bilgi eksikliği nedeniyle inceleme isteyen kadrolar olarak işle. Adaya sonucu etkileyen şartları göster. Kritik koşul eksikse kesin uygunluk bildirimini beklet.
 4. **Bildirimi güvenilir teslim et.** Kaydedilen ilan ve aday eşleşmesini mevcut Web Push kanalına bağla. Bildirim işini veritabanında kalıcı tutarak gönderimi tekrar dene. Aday, ilan ve olay türü başına tekrarları önle. Başlangıç, son başvuru ve iptal olaylarını ayrı izle.
 
-Saha ölçümü kaynak başına çekim başarısını, ilk görülmeden aktarım ve bildirim gönderimine kadar geçen süreyi, doğrulanmış örneklerde kapsama ve eşleşme hatalarını izler. Başarı eşiği ilk saha ölçümünden sonra belirlenir.
+Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arasını, çekimden D1 aktarımına kadar geçen süreyi ve erişilebilen örneklerde kaynak ilan gününü izler. Kaynak yayın saati bulunduğunda dakika düzeyinde yayın gecikmesi hesaplanabilir. Doğrulanmış örneklerde kapsama ve eşleşme hataları izlenir. Başarı eşiği saha ölçümünden sonra belirlenir.
+
+- [x] Çoklu unvan, görev ili, bölge ve isteğe bağlı kurum tercihleri ile aynı kadroda uygunluk kontrolü
+- [x] Yerel ve uzak aktarım yollarında yayın listesinin kadro ayrıntılarından önce D1'e yazılması, tamamlanan kadronun sonraki turda değerlendirilmesi
+- [x] Web Push hedefi başına kalıcı teslim kaydı, geçici hata sonrası yeniden deneme ve yinelenen çalışmalarda tek gönderim
+- [ ] Kesintisiz kaynak erişimi olan sürekli çalışır sunucu ve uzun dönem kapsama ölçümü
+- [ ] Çok kadrolu PDF tabloları, doğrulanamayan özel şartlar ve güvenilir kaynaklar arası iptal bağlantıları
 
 ## Faz 1: Çekirdek SaaS MVP (Mevcut Hedef)
 - Tekil ilan veri modeli ve 3 resmî kaynak (`Kariyer Kapısı`, `İŞKUR`, `Resmî Gazete`) HTML ayrıştırıcıları + 24 gerçekçi başlangıç ilanı

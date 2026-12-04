@@ -64,6 +64,15 @@ const SYNC_SOURCE_LABELS: Record<string, string> = {
 };
 
 const STALE_THRESHOLD_MS = 60 * 60 * 1000;
+type SyncCheckpoint = SourceCheckpoint & {
+  latestListingSample?: { id: string; sourceListedOn: string; firstIngestedAt: string } | null;
+};
+
+function formatElapsed(ms: number): string {
+  return ms >= 60_000
+    ? (ms / 60_000).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' dk'
+    : (ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' sn';
+}
 
 function formatSyncTimestamp(iso: string | null | undefined): string {
   if (!iso) return 'Henüz doğrulanmadı';
@@ -92,8 +101,9 @@ function getCheckpointHealth(cp: SourceCheckpoint, nowMs: number): {
   if (!Number.isFinite(lastSuccessfulFetchMs) || !Number.isFinite(lastSuccessfulIngestMs)) {
     return { isWarning: true, reason: 'Başarılı çekim ve aktarım henüz doğrulanmadı' };
   }
-  if (nowMs - Math.min(lastSuccessfulFetchMs, lastSuccessfulIngestMs) > STALE_THRESHOLD_MS) {
-    return { isWarning: true, reason: 'Başarılı çekim veya aktarım 60 dakikadan eski' };
+  const maximumAgeMinutes = cp.source === 'sbb' || cp.source === 'kariyer_kapisi' ? 12 : 60;
+  if (nowMs - Math.min(lastSuccessfulFetchMs, lastSuccessfulIngestMs) > maximumAgeMinutes * 60_000) {
+    return { isWarning: true, reason: 'Başarılı çekim veya aktarım ' + maximumAgeMinutes + ' dakikadan eski' };
   }
   return { isWarning: false, reason: null };
 }
@@ -110,7 +120,7 @@ export function PublicInsightsClient({
   const summary = propSummary ?? getPublicInsightsSummary();
   const cityCatalog = propCityCatalog ?? getCitySeoCatalog();
 
-  const [checkpoints, setCheckpoints] = useState<SourceCheckpoint[]>([]);
+  const [checkpoints, setCheckpoints] = useState<SyncCheckpoint[]>([]);
   const [liveSummary, setLiveSummary] = useState<{ openCount: number; totalCount: number } | null>(null);
   const [syncLoading, setSyncLoading] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -127,7 +137,7 @@ export function PublicInsightsClient({
           return;
         }
         const data = (await res.json()) as {
-          checkpoints?: SourceCheckpoint[];
+          checkpoints?: SyncCheckpoint[];
           liveSummary?: { openCount?: number; totalCount?: number };
         };
         if (!active) return;
@@ -342,6 +352,15 @@ export function PublicInsightsClient({
                     <div>Son kontrol denemesi {formatSyncTimestamp(cp.lastCheckedAt)}</div>
                     <div>Son başarılı çekim {formatSyncTimestamp(cp.lastSuccessfulFetchAt)}</div>
                     <div>Son başarılı aktarım {formatSyncTimestamp(cp.lastSuccessfulIngestAt)}</div>
+                    {cp.lastTransferMs != null && (
+                      <div>Çekimden aktarım sonuna {formatElapsed(cp.lastTransferMs)}</div>
+                    )}
+                    {cp.lastFullFetchGapMs != null && (
+                      <div>Son iki tam çekim arası {formatElapsed(cp.lastFullFetchGapMs)}</div>
+                    )}
+                    {cp.latestListingSample && (
+                      <div>Örnek ilanın kaynak günü {cp.latestListingSample.sourceListedOn}, ilk aktarım {formatSyncTimestamp(cp.latestListingSample.firstIngestedAt)}</div>
+                    )}
                   </div>
                   {health.isWarning && health.reason && (
                     <div className="text-[11px] text-amber-900 dark:text-amber-200 leading-snug break-words">
