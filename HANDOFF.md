@@ -1,8 +1,8 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-04 15:16 +03:00
-- **Status:** READY (yaklaşan başvurular ve Bozköy iptal düzeltmesi canlıda)
-- **Branch / Checkpoint:** `main` @ `8a269ac` (yayındaki kod), `codex/yaklasan-ilanlar` yerel çalışma dalı
+- **Updated:** 2026-12-04 15:39 +03:00
+- **Status:** READY (yayın aktif, SBB kaynak tazeliği doğrulanmış engel)
+- **Branch / Checkpoint:** `main` @ `8a269ac` (yayındaki kod), denetim tabanı `d330c73`, yerel dal `codex/yaklasan-ilanlar`
 - **Live URL:** `https://kpssportal.ozunekmekci.workers.dev` (Version `7e5b9e16-0b95-4a11-a905-6deee9ba6788`, Cron `*/5 * * * *`)
 - **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `EEUR`, `0001..0004`, canlı API'de 111 açık, 17 yaklaşan, 64 kapalı)
 - **Verified Baseline Commands:**
@@ -27,12 +27,12 @@ Kariyer Kapısı ve SBB ilanlarını hızlı edinmek ve doğru başvuru durumuyl
 - **Marka, Hijyen & Dizin:** YALNIZCA **Kamu Bildirim Sepeti**; 0 yasakli rakip adi, 0 em-dash (`\u2014`), `AGENTS.md` 1-9. satirlari koru; gercek repo `/home/znekm/Belgeler/kpssAtama`.
 
 ## Known Risks / Open Blockers
-- 4 Aralık canlı kontrolde Worker SBB için HTTP 403, Kariyer Kapısı için RSS geri dönüşü bildirdi. GitHub Actions son dört aralığı yaklaşık 16 ila 26 saat oldu. Yerel `npm run sync:remote -- --dry-run --enrich-limit=0 --pdf-limit=0 --ocr-limit=0` 130 SBB ve 34 Kariyer Kapısı kaydı, 0 kaynak hatası bildirdi.
+- 4 Aralık 15:37 TSİ kaynak tazeliği denetimi: Cloudflare beş dakikada bir çalıştı, son iki turda SBB HTTP 403 ve Kariyer Kapısı zaman aşımı görüldü. Üretim D1'de en yeni `last_seen_at` SBB için 27 Kasım 00:12, Kariyer Kapısı için 4 Aralık 15:25. Son GitHub Actions aktarımı 4 Aralık 12:20'de 77 kaydı güncelledi, 0 yeni satır ekledi ve kaynak hatası bildirdi. Yerel, yazmasız provada 130 SBB ve 34 Kariyer Kapısı kaydı çekildi. Kariyer Kapısı'nın 34 ilan kimliği üretimde vardı. SBB'den tekilleştirme sonrasında kalan 120 kimliğin 54'ü üretimde aynı kimlikle yoktu. [Batman Üniversitesi ilanının](https://batman.edu.tr/Birimler/personel/duyurular/ogretim-uyesi-ilan-metni/20034) sitede bulunmadığı ayrıca doğrulandı.
 - Bozköy'ün 21–23 Aralık itfaiye eri alımı [27 Kasım Resmî Gazete duyurusuyla](https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/2026/11/20261127-4-2.pdf) iptal edilmiş. İki canlı kayıt tespit edildi (`sbb-19e513b2ca14a4ca`, `iskur-b727b9192671a043`). Kodda doğrulanmış bu iki kimlik için iptal önceliği eklendi. Yeni iptalleri asıl ilanla otomatik eşleştirme açık.
 - Canli D1 icinde daha once yazilmis bazi SBB `summary` satirlarinda cift parantez kalintisi bir sonraki `sync-official-sources.yml` / `sync:remote` calismasinda `parseSbbKamuIlanHtml` temizligiyle yenilenir.
 
 ## Next Atomic Steps
-1. Faz 9 Sprint 2 kapsamında başarılı kaynak çekim ve D1 yazım zamanlarını ayrı ölç. `scripts/sync-remote.ts`, `/api/cron/ingest` ve `source_checkpoints` üzerinden gecikmenin nerede oluştuğunu doğrula.
+1. `scripts/sync-remote.ts`, `/api/cron/ingest` ve `source_checkpoints` üzerinden her kaynak için son başarılı çekim ve D1 yazım zamanlarını kalıcı olarak kaydet. Kaynak hatasını kısmi başarı olarak taşı. SBB için erişebilen bir çalıştırıcıdan düzenli aktarımı doğrula.
 2. Resmî iptal duyurularını asıl ilanın kurum, tarih/sayı ve kadro bilgileriyle eşleştir. Aynı ilanın farklı kaynak kimliklerini koruyarak akışta tekilleştir.
 
 ## Copy-Paste Resume Prompt

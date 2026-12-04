@@ -1,7 +1,13 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
 **Son Güncelleme:** 2026-12-04  
-**Aktif Faz:** Yaklaşan başvurular ve resmî iptal doğrulaması
+**Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği denetimi
+
+## Kaynak Tazeliği Denetimi (4 Aralık 2026)
+
+- Cloudflare beş dakikada bir çalışıyor. 15:30 ve 15:35 turlarında SBB HTTP 403 ve Kariyer Kapısı zaman aşımı kaydedildi. Üretim D1'de en yeni kaynak görülme zamanı SBB için 27 Kasım 00:12, Kariyer Kapısı için 4 Aralık 15:25 (TSİ).
+- Son GitHub Actions aktarımı 12:20'de 77 kaydı güncelledi, 0 yeni kayıt ekledi ve kaynak hatası bildirdi. Son dört planlı çalışma aralığı yaklaşık 16 ila 26 saat. Yerel provada 130 SBB ve 34 Kariyer Kapısı ilanı çekildi. Kariyer Kapısı'ndan görülen 34 kimliğin tümü üretimde bulundu. [Batman Üniversitesi'nin 4 Aralık ilanı](https://batman.edu.tr/Birimler/personel/duyurular/ogretim-uyesi-ilan-metni/20034) SBB listesinde vardı, canlı sitede bulunmadı.
+- Denetimde üretime yazılmadı. 424 test, lint, TypeScript, Next.js ve Worker derlemesi geçti. Kaynak bazlı son başarılı çekim ve veritabanına yazım zamanlarını kaydetme ile SBB aktarımını düzenli hâle getirme açık.
 
 ## Yaklaşan Başvurular ve Resmî İptal Doğrulaması
 
