@@ -1,0 +1,43 @@
+name: iOS kişisel test paketi
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native iOS app
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate --spec ios/project.yml
+          xcodebuild -project ios/KamuBildirimSepeti.xcodeproj -scheme KamuBildirimSepeti \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/kbs-xcode" CODE_SIGNING_ALLOWED=NO build
+      - name: Package the unsigned arm64 device build
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/kbs-xcode/Build/Products/Release-iphoneos/KamuBildirimSepeti.app"
+          xcrun lipo -verify_arch arm64 "$app/KamuBildirimSepeti"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          mkdir -p "$RUNNER_TEMP/kbs-ipa/Payload" "$RUNNER_TEMP/kbs-artifacts"
+          ditto "$app" "$RUNNER_TEMP/kbs-ipa/Payload/KamuBildirimSepeti.app"
+          cd "$RUNNER_TEMP/kbs-ipa"
+          /usr/bin/zip -qry "$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-imzasiz.ipa" Payload
+          shasum -a 256 "$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-imzasiz.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kamu-bildirim-sepeti-ios
+          path: '${{ runner.temp }}/kbs-artifacts/*.ipa'
+          retention-days: 14
+          if-no-files-found: error

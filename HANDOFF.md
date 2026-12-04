@@ -1,14 +1,16 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-05 00:06 +03:00
-- **Status:** READY (canlı Worker ve öncelikli aktarım doğrulandı, cihaz teslimi açık)
-- **Branch / Checkpoint:** `codex/kaynak-tazeligi`, oturum tabanı `8e5ec7f`, üretim Worker sürümü bu devirde doğrulandı.
+- **Updated:** 2026-12-05 00:39 +03:00
+- **Status:** WIP (kullanıcının ilk cihazı için yerel iOS uygulaması)
+- **Branch / Checkpoint:** `codex/kaynak-tazeligi`, oturum tabanı ve `origin/main` `38d9264`, üretim Worker sürümü bu devirde doğrulandı.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker sürümü `f1601b59-b35f-49b8-ba33-ab088d1abc6c`, Cron `*/5 * * * *`.
 - **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0006`).
 - **Verified Commands:** `npm test -- --no-file-parallelism` (42 dosya, 426 test), `npm run lint`, `npx tsc --noEmit`, `npm run build`, `CIRCLE_NODE_TOTAL=1 npm run build:worker`, Wrangler paket provası (gzip 2.208,11 KiB), `node scripts/browser-audit.mjs`, `git diff --check`. Canlı 390×844 Chromium kurulum denetimi geçti.
 - **Uçtan uca:** Yerel Worker ve D1'de aday tercihlerini kaydetme, inceleme bekleyen ilanın bildirime alınmaması, aynı ilan kimliğinde kadro kaydı ve Ege eşleşmesi doğrulandı. Mobil Chromium 390×844'te üç unvan ve Ege kaydedildi. İki tarayıcılı teslim provasında bir hedef tekrar ileti almadı, başarısız hedef sonraki turda iletildi. D1 bağdaştırıcısının teslim SQL'i SQLite üzerinde eşzamanlı 12 istem, yeniden deneme ve hesap silme ile ayrıca doğrulandı.
 
 ## Current Goal
+
+İlk cihaz iPhone. SwiftUI ile yerel uygulamayı derle ve bir deneme IPA paketi üret. Kullanıcının Apple Developer Program üyeliği ve Mac erişimi yok. Android hazırlığı yerelde ayrı tutuldu. Başlangıçta 426 test ve lint geçti. [Mobil yayın planı](docs/ROADMAP.md#mobil-yayın).
 
 Resmî ilanları zamanında al, adayın kadro ve yer tercihlerini ispatlanabilen şartlarla değerlendir ve gerekçeli Web Push bildirimi ilet. [Adayın takip akışı ve sonraki doğrulamalar](docs/ROADMAP.md#adayın-takip-akışı).
 
