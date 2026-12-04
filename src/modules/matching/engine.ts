@@ -394,9 +394,21 @@ function evaluateSinglePosition(
 
   const criteria = position.criteria ?? announcement.criteria;
   const posCity = position.city?.trim() || announcement.city;
+  if (position.criteria?.requirementsReviewed === false) {
+    return {
+      result: {
+        id: position.id, title: position.title, city: posCity, quota: position.quota,
+        scoreMargin: null, eligible: false, missingReasons: [],
+        unknownReasons: ['Resmî kadro şartları inceleme bekliyor.'],
+      },
+      matchScore: 0,
+      matchedReasons: [],
+      unknownReasons: ['Resmî kadro şartları inceleme bekliyor.'],
+    };
+  }
   evaluateWatchPreferences(
     profile.watchPreferences,
-    position.unvan ?? position.title,
+    [position.title, position.unvan ?? ''],
     posCity,
     announcement.institution,
     matchedReasons,
@@ -537,6 +549,7 @@ function evaluateSinglePosition(
       scoreMargin,
       eligible,
       missingReasons,
+      ...(unknownReasons.length > 0 ? { unknownReasons } : {}),
     },
     matchScore,
     matchedReasons,
@@ -637,7 +650,7 @@ export function evaluateAnnouncementMatch(
   const missingReasons: string[] = [];
   const unknownReasons: string[] = [];
   const { criteria } = announcement;
-  evaluateWatchPreferences(profile.watchPreferences, announcement.title, announcement.city,
+  evaluateWatchPreferences(profile.watchPreferences, [announcement.title], announcement.city,
     announcement.institution, matchedReasons, missingReasons, unknownReasons);
 
   // 1. Education level

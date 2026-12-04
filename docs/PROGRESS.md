@@ -13,6 +13,9 @@
 
 - 425 Vitest testi, lint, tip kontrolü, Next.js ve Worker derlemesi, Wrangler paket provası ve Chromium denetimi geçti. Yerel D1 üzerinde aynı ilan önce inceleme bekledi, kadro ayrıntısı kaydedilince Ege tercihiyle eşleşti. İki tarayıcıyla eşzamanlı denemede kabul edilen hedefe tekrar gönderilmedi. 390×844 tarayıcıda gerçek profil formuyla üç unvan ve Ege tercihi kaydedildi.
 
+- Canlı Worker `e2d6ad27-52c1-4f07-b696-38df9337c05b` ve D1 `0006` ile 18:59 TSİ'deki ilk öncelikli aktarım 157 tekil kaydın 56'sını ekledi. SBB için çekimden D1 aktarım sonuna 3,43 sn, Kariyer Kapısı için 3,38 sn ölçüldü. 19:00 zamanlanmış turu iki kaynak için de başarılı oldu ve 2,44 sn ile 2,39 sn ölçüldü. Daha önce eksik olan Batman Üniversitesi ilanı canlı sitede doğrulandı.
+- Kariyer Kapısı'nda bir ilanın doğrulanmış alt kadroları bağımsız değerlendirilir. Unvan tercihi, açıklayıcı kadro başlığı ve kadro adından aranır. Kontrol edilemeyen alt kadro, aynı ilandaki başka bir doğrulanmış kadroyu engellemez.
+
 ## Aday Takip Akışı ve Kaynak Ölçümleri
 
 - [Yol haritası](ROADMAP.md#adayın-takip-akışı), adayın profilinden kadro bazında gerekçeli eşleşmeye ve tekrar denenebilir Web Push teslimine giden aşamaları tanımlıyor.

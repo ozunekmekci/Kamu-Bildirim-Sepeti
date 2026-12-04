@@ -556,8 +556,8 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
       kpssScoreTypes: ['P93'], minKpssScore: 70,
     };
     const position = {
-      id: 'medical-ege', announcementId: announcement.id, title: 'Tıbbi Sekreter',
-      unvan: 'Tıbbi Sekreter', city: 'İZMİR', district: null, quota: 1,
+      id: 'medical-ege', announcementId: announcement.id, title: 'Büro Personeli (Tıbbi Sekreter)',
+      unvan: 'Büro Personeli', city: 'İZMİR', district: null, quota: 1,
       educationLevel: 'onlisans' as const, kpssScoreType: 'P93' as const, minKpssScore: 70,
       maxAge: null, militaryRequired: false, qualificationCodes: ['3001'],
       evaluationMethod: 'KPSS', isInterviewFree: true, requirementsSummary: 'KPSS P93',
@@ -568,11 +568,20 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
       ...verified,
       positions: [
         { ...position, city: 'Ankara' },
-        { ...position, id: 'izmir-other', unvan: 'Hemşire' },
+        { ...position, id: 'izmir-other', title: 'Hemşire', unvan: 'Hemşire' },
       ],
     }).eligible).toBe(false);
 
-    await db.upsertAnnouncements([{ ...verified, positions: [position] }], { persistPositions: true });
+    expect(evaluateAnnouncementMatch({
+      ...profile, watchPreferences: { ...profile.watchPreferences!, titles: ['Tıbbi sekreterlik'] },
+    }, {
+      ...verified, positions: [
+        { ...position, criteria: { ...criteria, requirementsReviewed: false } },
+        { ...position, id: 'office', city: 'Manisa', title: 'Büro Personeli' },
+      ],
+    }).eligible).toBe(false);
+    const unreviewed = { ...position, id: 'unreviewed', criteria: { ...criteria, requirementsReviewed: false } };
+    await db.upsertAnnouncements([{ ...verified, positions: [position, unreviewed] }], { persistPositions: true });
     const candidates = await listAlertCandidates(db, now);
     expect(candidates[0].positions?.[0]).toMatchObject({ id: position.id, city: 'İZMİR' });
     const sent = new InMemoryWebPushAdapter();
@@ -593,7 +602,7 @@ describe('Phase 4 Web Push adapter, pruning, and cron dispatch', () => {
     ]);
     expect(first.reduce((sum, result) => sum + result.sentCount, 0)).toBe(1);
     expect(sent.sent[0].payload).toMatchObject({
-      body: expect.stringContaining('Kadro: Tıbbi Sekreter'),
+      body: expect.stringContaining('Kadro: Büro Personeli (Tıbbi Sekreter)'),
       officialUrl: announcement.sourceUrl,
     });
     const after = new Date(now.getTime() + 300_000);

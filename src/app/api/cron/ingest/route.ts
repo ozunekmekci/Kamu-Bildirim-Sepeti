@@ -64,7 +64,10 @@ export async function GET(request: Request) {
   });
   const enrichedIds = announcements
     .filter((item) => (item.enrichmentStatus === 'enriched' &&
-      item.criteria.requirementsReviewed !== undefined) || item.status === 'kapali')
+      item.criteria.requirementsReviewed !== undefined &&
+      (item.source !== 'kariyer_kapisi' ||
+        (item.positions ?? []).every((position) => position.criteria?.requirementsReviewed !== undefined))) ||
+      item.status === 'kapali')
     .map((item) => item.id);
 
   return NextResponse.json(

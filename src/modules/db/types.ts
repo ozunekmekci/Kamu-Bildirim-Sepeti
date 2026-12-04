@@ -112,6 +112,7 @@ export interface MatchedPositionResult {
   scoreMargin: number | null;
   eligible: boolean;
   missingReasons: string[];
+  unknownReasons?: string[];
 }
 
 export interface MatchEvaluation {

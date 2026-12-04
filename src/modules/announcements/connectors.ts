@@ -548,10 +548,10 @@ export async function enrichKariyerKapisiDetail(
     typeof preview?.ilanMetni === 'string' ? preview.ilanMetni : ''
   );
 
+  const previewCriteria = extractCriteriaFromText(cleanPreviewText, baseAnnouncement.city);
   const positions: AnnouncementPosition[] = [];
   const allEvaluationSteps: NonNullable<KariyerAltilanRow['degerlemeAsamaList']> = [];
   const combinedPositionTexts: string[] = [];
-  let allPositionsReviewed = true;
 
   for (let altIdx = 0; altIdx < altilanList.length; altIdx++) {
     const alt = altilanList[altIdx];
@@ -594,12 +594,14 @@ export async function enrichKariyerKapisiDetail(
     });
 
     const posCriteria = extractCriteriaFromText(cleanedAltText, baseAnnouncement.city);
-    allPositionsReviewed &&= canVerifyRequirements(posCriteria, cleanedAltText);
+    const positionReviewed = canVerifyRequirements(posCriteria, cleanedAltText);
     const eduLevel =
       extractPrimaryEducationLevel(cleanedAltText) ??
       posCriteria.educationLevels[0] ??
       null;
-    const maxAge = extractMaxAgeFromText(cleanedAltText);
+    const ageLimits = [extractMaxAgeFromText(cleanedAltText), posCriteria.maxAge, previewCriteria.maxAge]
+      .filter((age): age is number => typeof age === 'number');
+    const maxAge = ageLimits.length > 0 ? Math.min(...ageLimits) : null;
     const requirementsSummary = (cleanedAltText || altTitle).slice(0, 320);
     const locations =
       Array.isArray(alt.kontenjanList) && alt.kontenjanList.length > 0
@@ -630,15 +632,19 @@ export async function enrichKariyerKapisiDetail(
         kpssScoreType: posCriteria.kpssScoreTypes[0] ?? null,
         minKpssScore: posCriteria.minKpssScore,
         maxAge,
-        militaryRequired: posCriteria.militaryRequired,
+        militaryRequired: posCriteria.militaryRequired || previewCriteria.militaryRequired,
         qualificationCodes: posCriteria.qualificationCodes,
         evaluationMethod,
         isInterviewFree: posClass.examType === 'kpss_only',
         requirementsSummary,
         criteria: {
           ...posCriteria,
+          requirementsReviewed: positionReviewed,
           cities: [city],
-          maxAge: maxAge ?? posCriteria.maxAge,
+          maxAge,
+          gender: posCriteria.gender ?? previewCriteria.gender,
+          certificates: [...new Set([...posCriteria.certificates, ...previewCriteria.certificates])],
+          driverLicenses: [...new Set([...posCriteria.driverLicenses, ...previewCriteria.driverLicenses])],
         },
       });
     }
@@ -750,7 +756,9 @@ export async function enrichKariyerKapisiDetail(
       : 'partial';
   const requirementsReviewed = enrichmentStatus === 'enriched' && Boolean(cleanPreviewText) &&
     !hasReviewOnlyConditions(cleanPreviewText) &&
-    (positions.length > 0 ? allPositionsReviewed : canVerifyRequirements(textCriteria, cleanPreviewText));
+    (positions.length > 0
+      ? positions.some((position) => position.criteria?.requirementsReviewed)
+      : canVerifyRequirements(textCriteria, cleanPreviewText));
 
   const summary = cleanPreviewText
     ? cleanPreviewText.slice(0, 320)

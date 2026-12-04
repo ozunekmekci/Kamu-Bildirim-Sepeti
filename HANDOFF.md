@@ -1,19 +1,21 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-04 18:57 +03:00
-- **Status:** WIP (öncelikli kaynak aktarımı, kadro doğrulaması ve bildirim teslimi)
+- **Updated:** 2026-12-04 18:59 +03:00
+- **Status:** WIP (canlı yayın tamamlandı, zamanlanmış turlar izleniyor)
 - **Başlangıç:** Temiz `codex/kaynak-tazeligi` @ `36fa1be` (`origin/main` ile aynı). 424 test ve lint geçti. 4 Aralık 18:40 TSİ yerel yazmasız provada 131 SBB ve 34 Kariyer Kapısı kaydı çekildi. Canlı Worker SBB HTTP 403 döndürüyor, geçmiş GitHub Actions çalışmaları yaklaşık günlük sıklık gösteriyor.
-- **Ara kontrol:** 425 test, lint, tip kontrolü, Next.js ve Worker derlemesi, Wrangler paket provası ve Chromium denetimi geçti. Yerel Worker ve D1 `0006` üzerinde tercih kaydı ile inceleme bekleyen ilanın aynı kimlikle uygun kadroya dönmesi doğrulandı. 390×844 tarayıcıda üç unvan ve Ege kaydedildi. Canlıya geçiş ve zamanlayıcı doğrulaması sırada.
+- **Ara kontrol:** 425 test, lint, tip kontrolü, Next.js ve Worker derlemesi, Wrangler paket provası ve Chromium denetimi geçti. Yerel Worker ve D1 `0006` üzerinde tercih kaydı ile inceleme bekleyen ilanın aynı kimlikle uygun kadroya dönmesi doğrulandı. 390×844 tarayıcıda üç unvan ve Ege kaydedildi. Canlı yayın tamamlandı, otomatik çalışma aralıkları izleniyor.
 - **Aktif değişiklik:** `0005_source_freshness.sql`, `/api/cron/ingest`, kaynak bağlayıcıları, D1 ve bellek adaptörleri ile `/analiz#kaynak-durumu`. Yerel D1 Worker testinde kısmi başarı ve sırası bozulmuş aktarım doğrulandı. 424 test, lint, tip kontrolü, Next.js ve Worker derlemesi, paket provası ve Chromium denetimi geçti.
 - **İlk canlı tur:** 4 Aralık 15:55 TSİ, `partial`, 43 kayıt işlendi. İŞKUR 15:55:40 ve Resmî Gazete 15:55:36 başarılı çekim, ikisi de 15:55:44 D1 aktarımı gösterdi. SBB HTTP 403 ve Kariyer Kapısı zaman aşımı başarı zamanlarını ilerletmedi. Mobil Chromium ana akış ve kaynak panelini doğruladı.
-- **Branch / Checkpoint:** `main` @ `24899dd` (yayındaki kod), yerel dal `codex/kaynak-tazeligi`
-- **Live URL:** `https://kpssportal.ozunekmekci.workers.dev` (Version `a0553691-391a-4c7a-ba5f-8b000b8edca4`, Cron `*/5 * * * *`)
-- **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `EEUR`, `0001..0005`)
+- **Branch / Checkpoint:** `main` @ `4d47ac3` (yayındaki kod), yerel dal `codex/kaynak-tazeligi`
+- **Live URL:** `https://kpssportal.ozunekmekci.workers.dev` (Version `e2d6ad27-52c1-4f07-b696-38df9337c05b`, Cron `*/5 * * * *`)
+- **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `EEUR`, `0001..0006`)
 - **Verified Baseline Commands:**
   - `npx vitest run --no-file-parallelism`: 42/42 dosya, 421/421 test gecti (`43.76s`, `EXIT=0`)
   - `npm run lint`, `npx tsc --noEmit`, `npm run build` (53 rota), `npm run build:worker`: `EXIT=0`
   - Hijyen kontrolu (`AGENTS.md` 10+, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/project.mdc`, `.windsurfrules`, `.clinerules`, `HANDOFF.md`, `.agents/skills/github-handoff/SKILL.md`): `0` em-dash (`\u2014`)
 - **Bu değişiklik:** `npm test -- --no-file-parallelism` (42 dosya, 424 test), `npm run lint`, `npx tsc --noEmit`, `npm run build` (53 rota), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, Wrangler paket provası, `node scripts/browser-audit.mjs` (14 rota, 20 yerleşim, 5 etkileşim) ve `git diff --check` geçti. Canlı API sağlığı, açık/yaklaşan/kapalı filtreleri ve 390×844 Chromium'da yaklaşan sekmesi ile Bozköy iptal detayı doğrulandı.
+
+- **Öncelikli çalıştırıcı ilk canlı tur:** 18:59 TSİ, 157 tekil ilan, 56 ekleme ve 101 liste güncellemesi. Kariyer Kapısı 3,381 ms, SBB 3,433 ms çekimden aktarım sonuna. `kbs-priority-source.timer` etkin, ilk zamanlanmış tur 19:00:15 TSİ. Ana makine açık ve bağlı olmalı.
 
 ## Current Goal
 Resmî ilanları aday adına takip et, kadro koşullarını KPSS profiliyle eşleştir ve uygun ilanları bildirimle ulaştır. Aktif geliştirme, SBB ve Kariyer Kapısı için öncelikli aktarım, doğrulanmış şartlarla aday eşleştirmesi ve tekrar denenebilir Web Push teslimi. [Faz 9 Sprint 2 planı](docs/ROADMAP.md#öncelik-sırası-sonraki-fazlar).

@@ -714,7 +714,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
                                 : 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-900 dark:text-red-200'
                             }`}
                           >
-                            {mp.eligible ? 'Uygun' : 'Uyumsuz'}
+                            {mp.eligible ? 'Uygun' : mp.unknownReasons?.length ? 'İnceleme Gerekli' : 'Uyumsuz'}
                           </span>
                         </div>
                       </div>

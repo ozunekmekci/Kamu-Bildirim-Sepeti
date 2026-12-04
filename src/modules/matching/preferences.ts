@@ -13,7 +13,7 @@ function containsPhrase(text: string, phrase: string): boolean {
 
 export function evaluateWatchPreferences(
   preferences: WatchPreferences | undefined,
-  role: string,
+  roles: string[],
   city: string,
   institution: string,
   matched: string[],
@@ -22,7 +22,7 @@ export function evaluateWatchPreferences(
 ): void {
   if (!preferences) return;
   const title = preferences.titles.find((preferred) =>
-    containsPhrase(normalizeTitle(role), normalizeTitle(preferred)));
+    roles.some((role) => containsPhrase(normalizeTitle(role), normalizeTitle(preferred))));
   if (title) matched.push('Kadro tercihi uyumlu (' + title + ')');
   else if (preferences.titles.length) missing.push('Kadro unvanı tercihlerinize uymuyor.');
 
