@@ -40,7 +40,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/icon',
+      icon: '/icons/kbs-192.png',
       ...(payload.tag ? { tag: payload.tag, renotify: false } : {}),
       ...(officialUrl ? { actions: [{ action: 'official', title: 'Resmî ilan' }] } : {}),
       data: { url, officialUrl },

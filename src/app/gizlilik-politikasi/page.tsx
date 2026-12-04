@@ -46,7 +46,7 @@ export default function GizlilikPolitikasiPage() {
             Gizlilik Politikası ve Kişisel Verilerin Korunması
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-2 tabular-nums">
-            Son Güncelleme Tarihi: 26 Kasım 2026
+            Son Güncelleme Tarihi: 4 Aralık 2026
           </p>
         </div>
 
@@ -59,6 +59,9 @@ export default function GizlilikPolitikasiPage() {
             </h2>
             <p>
               Kamu Bildirim Sepeti, kamu personel alımı, atama ve görevlendirme ilanlarını takip etmenizi, kayıtlı ilan listenizi yönetmenizi ve aday profilinize göre uygun ilanları filtrelemenizi sağlayan bir bilgilendirme platformudur. Kişisel verileriniz 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca yalnızca hizmetin sunulması amacıyla işlenir.
+            </p>
+            <p className="mt-2">
+              Kamu Bildirim Sepeti bağımsız bir platformdur ve herhangi bir kamu kurumunu veya siyasi kuruluşu temsil etmez. İlanı yayımlayan kamu kurumunun resmî metni bağlayıcıdır ve farklılık hâlinde önceliklidir.
             </p>
           </section>
 
@@ -120,16 +123,19 @@ export default function GizlilikPolitikasiPage() {
             </p>
           </section>
 
-          <section>
+          <section id="hesap-silme">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">
-              5. 6698 Sayılı KVKK Kapsamındaki Haklarınız
+              5. KVKK Kapsamındaki Haklarınız ve Hesap Silme
             </h2>
             <p>
-              KVKK&apos;nın 11. maddesi uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme, düzeltme isteme ve verilerinizin silinmesini talep etme hakkına sahipsiniz. Hesap silme işlemini doğrudan{' '}
+              KVKK&apos;nın 11. maddesi uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme, düzeltme isteme ve verilerinizin silinmesini talep etme hakkına sahipsiniz.
+            </p>
+            <p className="mt-2">
+              Hesabınızı tarayıcıdan silmek için giriş yapın ve{' '}
               <Link href="/ayarlar" className="text-[#b91c1c] dark:text-[#ef4444] font-semibold underline">
                 Hesap ve Veri Ayarları
               </Link>{' '}
-              ekranından gerçekleştirebilirsiniz.
+              sayfasını açın. Hesap silme bölümündeki kutuya <strong>SIL</strong> yazın ve kalıcı silme düğmesine dokunun. Hesabınız, profiliniz, kayıtlı ilanlarınız ve bildirim tercihleriniz kalıcı olarak silinir.
             </p>
           </section>
         </div>

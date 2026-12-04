@@ -37,6 +37,10 @@ export const metadata: Metadata = {
   authors: [{ name: 'Kamu Bildirim Sepeti' }],
   creator: 'Kamu Bildirim Sepeti',
   publisher: 'Kamu Bildirim Sepeti',
+  icons: {
+    icon: { url: '/icons/kbs-32.png', sizes: '32x32', type: 'image/png' },
+    apple: { url: '/icons/kbs-180.png', sizes: '180x180', type: 'image/png' },
+  },
   formatDetection: {
     email: false,
     address: false,

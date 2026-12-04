@@ -17,6 +17,13 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 - [ ] Kesintisiz kaynak erişimi olan sürekli çalışır sunucu ve uzun dönem kapsama ölçümü
 - [ ] Çok kadrolu PDF tabloları, doğrulanamayan özel şartlar ve güvenilir kaynaklar arası iptal bağlantıları
 
+## Mobil Yayın
+
+- [ ] Kaynak aktarımının geliştirici bilgisayarı kapalıyken de sürdüğünü doğrula. Kurulu Android ve iPhone web uygulamalarında izin ver, uygulamayı arka plana al, gerçek bir aday bildiriminin bir kez geldiğini ve doğru ilanı açtığını kontrol et. Profil, kayıtlı ilan ve hesap silme akışlarını test hesabıyla dene.
+- [ ] Android'de mevcut web uygulamasını Trusted Web Activity ile paketle. Play App Signing sertifikasının SHA-256 parmak izini siteye `/.well-known/assetlinks.json` üzerinden bağla. Play'den kurulan sürümde tam ekran açılışı, haricî resmî kaynak bağlantısını ve bildirimden ilana dönüşü dene. [Android TWA kılavuzu](https://developer.chrome.com/docs/android/trusted-web-activity/quick-start).
+- [ ] Play Console için Veri Güvenliği beyanını ve herkese açık `/gizlilik-politikasi#hesap-silme` bağlantısını doğrula. Mağaza açıklamasında dört resmî kaynağı bağlantılarıyla göster ve uygulamanın bağımsız olduğunu belirt. Geliştirici hesabına uygulanan test şartını Play Console'da doğrula. [Kamu bilgisi politikası](https://support.google.com/googleplay/android-developer/answer/9514050), [hesap silme politikası](https://support.google.com/googleplay/android-developer/answer/13327111), [kişisel hesaplar için test şartı](https://support.google.com/googleplay/android-developer/answer/14151465).
+- [ ] iPhone'da önce Safari üzerinden ana ekrana kurulumu ve bildirimi doğrula. App Store sürümü için profil eşleşmesi, kayıtlı ilanlar ve bildirimleri mobil deneyime taşıyan ayrı bir sürüm hazırla ve TestFlight'ta dene. [iOS web bildirimleri](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), [App Store asgari işlevsellik kuralı](https://developer.apple.com/app-store/review/guidelines/#minimum-functionality).
+
 ## Faz 1: Çekirdek SaaS MVP (Mevcut Hedef)
 - Tekil ilan veri modeli ve 3 resmî kaynak (`Kariyer Kapısı`, `İŞKUR`, `Resmî Gazete`) HTML ayrıştırıcıları + 24 gerçekçi başlangıç ilanı
 - Mevcut 9.703 KPSS merkezi yerleştirme kadrosu arşivinin `/kpss-arsivi` altında korunması

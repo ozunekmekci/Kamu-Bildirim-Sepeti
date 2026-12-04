@@ -1,19 +1,22 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-04 19:06 +03:00
-- **Status:** READY (canlı aktarım, aday tercihleri ve doğrulanmış kadro akışı)
-- **Branch / Checkpoint:** `codex/kaynak-tazeligi`, yayındaki kod ve `main` uygulama revizyonu `06c52cb`.
+- **Updated:** 2026-12-04 23:51 +03:00
+- **Status:** BLOCKED (mağaza yayını için canlı çalışma zamanı ve cihaz doğrulaması açık)
+- **Branch / Checkpoint:** `codex/kaynak-tazeligi`, oturum tabanı ve `origin/main` `c417e92`, yayındaki uygulama `06c52cb`.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker sürümü `718dd39d-06bb-480d-88d7-6cb11686619f`, Cron `*/5 * * * *`.
 - **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0006`).
-- **Verified Commands:** `npm test -- --no-file-parallelism` (42 dosya, 425 test), `npm run lint`, `npx tsc --noEmit`, `npm run build` (53 rota), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, Wrangler paket provası (gzip 2.488,30 KiB), `node scripts/browser-audit.mjs`, `git diff --check`.
+- **Verified Commands:** `npm test -- --no-file-parallelism` (42 dosya, 425 test), `npm run lint`, `npx tsc --noEmit`, `npm run build`, `CIRCLE_NODE_TOTAL=1 npm run build:worker`, Wrangler paket provası (gzip 2.483,18 KiB), `node scripts/browser-audit.mjs`, `git diff --check`. Mobil Chromium 390×844 kurulum denetimi geçti.
 - **Uçtan uca:** Yerel Worker ve D1'de aday tercihlerini kaydetme, inceleme bekleyen ilanın bildirime alınmaması, aynı ilan kimliğinde kadro kaydı ve Ege eşleşmesi doğrulandı. Mobil Chromium 390×844'te üç unvan ve Ege kaydedildi. İki tarayıcılı teslim provasında bir hedef tekrar ileti almadı, başarısız hedef sonraki turda iletildi. D1 bağdaştırıcısının teslim SQL'i SQLite üzerinde eşzamanlı 12 istem, yeniden deneme ve hesap silme ile ayrıca doğrulandı.
 
 ## Current Goal
 
 Resmî ilanları zamanında al, adayın kadro ve yer tercihlerini ispatlanabilen şartlarla değerlendir ve gerekçeli Web Push bildirimi ilet. [Adayın takip akışı ve sonraki doğrulamalar](docs/ROADMAP.md#adayın-takip-akışı).
 
+Android ve iPhone'da kurulum ve bildirim teslimiyle mağaza hazırlığını doğrula. [Mobil yayın planı](docs/ROADMAP.md#mobil-yayın).
+
 ## Completed Since Last Handoff
 
+- Mobil kurulum hazırlığının web değişiklikleri doğrulandı. Statik Android/PWA ve iPhone simgeleri, `/icon` yönlendirmesi ve `/gizlilik-politikasi#hesap-silme` eklendi. Next.js ve paketlenmiş yerel Worker'da Chromium manifesti hatasız okudu ve beş PNG boyutunu doğruladı. Yerel D1 ile `/`, `/api/health` ve `/api/sync/status` HTTP 200 döndü. Cloudflare üretimine dağıtma veya mağaza gönderimi yapılmadı.
 - `scripts/sync-remote.ts --priority-only` ve `scripts/systemd/kbs-priority-source.{service,timer}`: SBB ve Kariyer Kapısı için beş dakikalık öncelikli aktarım. İlan listesi PDF/OCR öncesi yazılıyor. Bu makinede servis etkin. Dağıtım kopyası `~/.local/share/kamu-bildirim-sepeti/collector` (`06c52cb`).
 - `0006_candidate_watch.sql`: Profilden çoklu unvan, görev ili, bölge ve isteğe bağlı kurum. Alt kadro şartı ve ana kayıt atomik yazılır. Belirsiz şartlı kadro uygunluk bildirimi üretmez. Unvan ve görev konumu aynı kadroda aranır.
 - `src/modules/tracking/announcement-alerts.ts`: D1'deki ilanlar her tur yeniden değerlendirilir. Tarayıcı hedefi başına kalıcı teslim kaydı ve geçici hataya beş dakika sonra tekrar. Bildirimde başvuru tarihi, eşleşme gerekçesi ve resmî kaynak bağlantısı.
@@ -27,6 +30,7 @@ Resmî ilanları zamanında al, adayın kadro ve yer tercihlerini ispatlanabilen
 
 ## Known Risks / Open Blockers
 
+- 23:40 TSİ'de canlı kontrol ve öncelikli aktarım başarılıydı. 23:45 ve 23:50 aktarımı HTTP 503 ile durdu. `wrangler tail`, `/api/health`, `/api/sync/status` ve `/api/cron/ingest` için `exceededCpu` (1102), `/` için HTTP 500 ve `components.ComponentMod.handler is not a function` kaydetti. Uzak D1 salt okunur `SELECT 1` döndü. CPU tüketen işlem ve SSR hatasının kök nedeni açık.
 - Öncelikli çalıştırıcı geliştirici makinesinde. Makine kapalı, uykuda veya çevrimdışı olduğunda beş dakikalık süreklilik garanti edilemez. GitHub Actions geçmişi bu aralığı karşılamıyor.
 - Kaynak yayın saati doğrulanamadı. SBB listeleme günü ve ilk aktarım saati ayrı ölçülüyor. Kariyer Kapısı başvuru tarihleri yayın saati olarak kullanılmıyor.
 - Çok kadrolu PDF tabloları, otomatik değerlendirilemeyen özel şartlar ve kaynaklar arası kesin iptal/düzeltme bağlantıları açık. Bozköy doğrulanmış iptal istisnası korunuyor.
@@ -34,9 +38,9 @@ Resmî ilanları zamanında al, adayın kadro ve yer tercihlerini ispatlanabilen
 
 ## Next Atomic Steps
 
-1. Kaynak erişimi olan sürekli açık bir Linux çalıştırıcıda `scripts/systemd/` şablonlarını devreye al. `/api/sync/status` üzerinden tam çekim aralığı ve kapsama örneklerini bir süre karşılaştır.
-2. Birden fazla kadro içeren PDF'lerde şartları her satırın nitelik ve belge kanıtıyla ilişkilendir. Doğrulanamayan şartları incelemede tut.
-3. Resmî iptal ve düzeltmeleri güvenilir ilan kimlikleriyle ilişkilendir. Doğrulanmış kaynak eşdeğerliklerini bildirim tekilleştirmesine taşı.
+1. Canlı Worker'da `/`, `/api/health` ve `/api/sync/status` isteklerini `wrangler tail` eşliğinde yeniden ölç. Güncel `06c52cb` sürümünde CPU sınırını aşan yolu ve SSR hatasını yerel Worker provasıyla incele. Düzeltme sonrası öncelikli aktarımın tamamlandığını doğrula.
+2. Kaynak erişimi olan sürekli açık bir Linux çalıştırıcıda `scripts/systemd/` şablonlarını devreye al. `/api/sync/status` üzerinden tam çekim aralığı ve kapsama örneklerini karşılaştır. Gerçek telefon teslimi ve mağaza testleri için [mobil yayın planını](docs/ROADMAP.md#mobil-yayın) takip et.
+3. Birden çok kadrolu PDF şartlarını satır bazında kanıtla. Resmî iptal ve düzeltmeleri güvenilir ilan kimlikleriyle ilişkilendir.
 
 ## Copy-Paste Resume Prompt
 

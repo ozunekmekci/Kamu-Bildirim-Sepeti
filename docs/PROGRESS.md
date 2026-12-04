@@ -3,6 +3,12 @@
 **Son Güncelleme:** 2026-12-04  
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Mobil Yayın Hazırlığı
+
+- Kurulum manifestinde 192 ve 512 piksel Android/PWA simgeleri ve maskelenebilir 512 piksel simge var. iPhone için 180 piksel ana ekran simgesi eklendi. Web Push statik simge kullanıyor ve eski `/icon` adresi statik simgeye yönlendiriliyor. Gizlilik politikasında tarayıcıdan hesap silme adımları `/gizlilik-politikasi#hesap-silme` altında.
+- 425 test, lint, TypeScript, Next.js ve Worker derlemesi, Wrangler paket provası ve tarayıcı denetimi geçti. Next.js ve yerel Worker'da 390×844 Chromium manifesti kurulum hatası vermeden okudu. PNG boyutları, eski simge yönlendirmesi ve herkese açık hesap silme bağlantısı doğrulandı. D1 bağlı yerel Worker'da ana sayfa ve iki denetim rotası HTTP 200 döndü.
+- Canlı Worker, 23:40 TSİ'deki başarılı turun ardından 23:45 aktarımında 503 verdi. `wrangler tail` üç API rotasında `exceededCpu`, ana sayfada `components.ComponentMod.handler is not a function` kaydetti. D1'e yapılan basit salt okunur sorgu başarılı. [Mobil yayın planı](ROADMAP.md#mobil-yayın) öncesinde canlı hizmetin toparlanması ve gerçek telefonda bildirim teslimi doğrulanacak.
+
 ## Öncelikli Kaynak Aktarımı ve Aday Takibi
 
 - SBB ve Kariyer Kapısı için `npm run sync:remote -- --priority-only`, geçici kaynak hatasında bir kez daha dener. İlan listesi ve kaynak ölçümleri PDF/OCR öncesinde D1'e aktarılır. Arka plan işleminde kadro ve ilan şartları birlikte yazılır. Worker aynı kaynağın son tam öncelikli aktarımı 12 dakikadan yeniyse yinelenen çekimi atlar.
