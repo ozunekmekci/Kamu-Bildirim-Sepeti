@@ -3,7 +3,7 @@ import {
   classifyAnnouncement,
   filterAnnouncements,
 } from '@/modules/announcements';
-import { withApplicationStatus } from '@/modules/announcements/application-status';
+import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
 import type {
   Announcement,
   AnnouncementPosition,
@@ -16,6 +16,7 @@ import {
   mergeVerifiedSources,
 } from './d1-adapter';
 import type {
+  AnnouncementStatusRow,
   AuthToken,
   AuthTokenPurpose,
   CreateUserInput,
@@ -374,6 +375,18 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     return filterAnnouncements(candidates, filter).sort((a, b) =>
       b.publishedAt.localeCompare(a.publishedAt),
     );
+  }
+
+  async listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]> {
+    const all = Array.from(this.announcements.values());
+    const live = all.filter((item) => !isDemoAnnouncement(item));
+    return (live.length > 0 ? live : all).map((item) => ({
+      id: item.id,
+      source: item.source,
+      status: getApplicationStatus(item),
+      sourceListedOn: item.sourceListedOn,
+      firstIngestedAt: item.firstIngestedAt,
+    }));
   }
 
   async getAnnouncementById(id: string): Promise<Announcement | null> {

@@ -208,6 +208,8 @@ export interface UpsertAnnouncementsResult {
   total: number;
 }
 
+export type AnnouncementStatusRow = Pick<Announcement, 'id' | 'source' | 'status' | 'sourceListedOn' | 'firstIngestedAt'>;
+
 export interface ListAnnouncementsFilter extends AnnouncementFilter {
   forAlerts?: boolean;
   excludeDemo?: boolean;
@@ -243,6 +245,7 @@ export interface DatabaseAdapter {
   upsertProfile(profile: UserProfile): Promise<UserProfile>;
 
   listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]>;
+  listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]>;
   getAnnouncementById(id: string): Promise<Announcement | null>;
   upsertAnnouncements(
     items: Announcement[],

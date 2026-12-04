@@ -1,3 +1,4 @@
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 import { D1Adapter, type D1DatabaseLike } from './d1-adapter';
 import { MemoryDbAdapter } from './memory-adapter';
 import type { DatabaseAdapter } from './types';
@@ -24,6 +25,8 @@ export function resetMemoryDb(): MemoryDbAdapter {
 }
 
 export async function getDb(): Promise<DatabaseAdapter> {
+  if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return getMemoryDb();
+
   try {
     const cf = await import('@opennextjs/cloudflare');
     if (typeof cf.getCloudflareContext === 'function') {

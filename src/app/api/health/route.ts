@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const db = await getDb();
-  const announcements = await db.listAnnouncements();
+  const announcements = await db.listAnnouncementStatuses();
   const emailAdapter = createEmailAdapter();
   const paymentStatus = getPaymentProviderStatus();
   const vapid = getPublicVapidKey();

@@ -89,6 +89,35 @@ describe('Phase 7 DB migrations, adapters, staged sync, matching v2, and API rou
     vi.unstubAllEnvs();
   });
 
+  it('reads status metadata without loading announcement positions and preserves live visibility', async () => {
+    const sample = {
+      id: 'live-open', source: 'sbb', status: 'acik', notice_type: 'ilan', is_demo: 0,
+      published_at: '2026-11-01', deadline_at: '2100-01-03', source_listed_on: '2026-11-01',
+      created_at: '2026-11-01T18:00:00.000Z',
+    };
+    const rows = [
+      sample,
+      { ...sample, id: 'sbb-19e513b2ca14a4ca' },
+      { ...sample, id: 'live-upcoming', published_at: '2100-01-01' },
+      { ...sample, id: 'kk-2026-1' },
+    ];
+    const statement: D1PreparedStatementLike = {
+      bind: () => statement,
+      first: vi.fn().mockResolvedValue({ total: rows.length }),
+      all: vi.fn().mockResolvedValue({ results: rows }),
+      run: vi.fn(),
+    };
+    const prepare = vi.fn().mockReturnValue(statement);
+    const d1 = new D1Adapter({ prepare, batch: vi.fn() });
+    expect(await d1.listAnnouncementStatuses()).toEqual([
+      { id: sample.id, source: 'sbb', status: 'acik', sourceListedOn: sample.source_listed_on, firstIngestedAt: sample.created_at },
+      expect.objectContaining({ id: 'sbb-19e513b2ca14a4ca', status: 'kapali' }),
+      expect.objectContaining({ id: 'live-upcoming', status: 'yaklasan' }),
+    ]);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(prepare.mock.calls[1][0]).toContain('FROM announcements');
+  });
+
   it('applies SQLite migrations through 0006 with foreign keys and freshness columns', () => {
     const migrationsDir = join(process.cwd(), 'migrations');
     const pythonScript = `

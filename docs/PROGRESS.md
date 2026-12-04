@@ -1,7 +1,15 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
-**Son Güncelleme:** 2026-12-04  
+**Son Güncelleme:** 2026-12-05
+
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
+
+## Canlı Worker Onarımı
+
+- 4 Aralık 23:45 ve 23:50 TSİ turlarında öncelikli aktarım HTTP 503 aldı. `wrangler tail` durum/aktarım uç noktalarında `exceededCpu` (1102), ana sayfada `components.ComponentMod.handler is not a function` kaydetti. Uzak D1 salt okunur sorguya cevap verdi.
+- Next.js üretim derlemesi Webpack'e geçirildi. `10300324-e225-4246-90ac-32dd241c43ef` önizlemesinde ana sayfa, ilan detayı, API'ler ve mobil simgeler doğrulandı. Üretime alınca site açıldı. 5 Aralık 00:00 TSİ'de öncelikli kaynaklar 139 liste kaydını yaklaşık 300,37 sn çekim aralığıyla aktardı. Worker Cron da 36 kayıtla başarılı tamamlandı.
+- Durum API'lerinde tam ilan ve kadro nesneleri yerine gerekli alanlar okunuyor. Uygulama tarihi ve doğrulanmış iptal kuralları korunuyor. İlan aktarımında kaynaktan gelen sınıflandırma alanları kullanılıyor, eksik alanlar mevcut sınıflandırıcıyla tamamlanıyor. Statik derleme yerel D1 simülasyonuna bağlanmadan tamamlanıyor.
+- Son Worker `f1601b59-b35f-49b8-ba33-ab088d1abc6c` üretime alındı. Ana sayfa ve indirilebilir simgeler çalıştı, canlı 390×844 Chromium kurulum denetimi geçti. 426 test ve tüm derleme kapıları geçti. Öncelikli aktarım 00:05 zamanlanmış turda ve 00:06 son sürüm provasında 139 kayıt işledi. 00:05 Worker turunda İŞKUR isteği zaman aşımına uğradı.
 
 ## Mobil Yayın Hazırlığı
 

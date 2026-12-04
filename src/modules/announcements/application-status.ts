@@ -19,11 +19,11 @@ export function withApplicationStatus(item: Announcement, today?: string): Annou
   return { ...item, status: getApplicationStatus(item, today) };
 }
 
-function getApplicationStatus(
-  item: Announcement,
+export function getApplicationStatus(
+  item: Pick<Announcement, 'id' | 'status' | 'noticeType' | 'source' | 'publishedAt' | 'deadlineAt'>,
   today?: string,
 ): AnnouncementStatus {
-  if (item.status === 'kapali' || item.noticeType === 'iptal') return 'kapali';
+  if (verifiedCancellations.has(item.id) || item.status === 'kapali' || item.noticeType === 'iptal') return 'kapali';
 
   // These connectors use publishedAt for the official application start day.
   if (

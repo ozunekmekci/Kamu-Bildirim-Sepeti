@@ -1,6 +1,6 @@
 import type { WatchPreferences } from '@/data/locations';
 import { normalizeTrSearch } from '@/lib/turkish';
-import { withApplicationStatus } from '@/modules/announcements/application-status';
+import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
 import {
   INITIAL_ANNOUNCEMENTS,
   classifyAnnouncement,
@@ -20,6 +20,7 @@ import type {
   VerifiedSourceRef,
 } from '@/modules/announcements/types';
 import type {
+  AnnouncementStatusRow,
   AuthToken,
   AuthTokenPurpose,
   CreateUserInput,
@@ -60,6 +61,7 @@ export interface D1DatabaseLike {
 
 const LEGACY_SEED_ID_PATTERN = /^(kk|isk|rg)-2026-\d+$/i;
 const D1_BATCH_CHUNK_SIZE = 30;
+const turkeyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
 
 export function isLegacySeedId(id: string): boolean {
   return LEGACY_SEED_ID_PATTERN.test(id);
@@ -816,6 +818,36 @@ export class D1Adapter implements DatabaseAdapter {
     });
   }
 
+  async listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]> {
+    await this.ensureSeeded();
+    const { results: rows = [] } = await this.db.prepare(`SELECT
+      id, source, status, notice_type, published_at, deadline_at, source_listed_on, created_at, is_demo,
+      CASE WHEN NULLIF(notice_type, '') IS NULL THEN institution END AS institution,
+      CASE WHEN NULLIF(notice_type, '') IS NULL THEN title END AS title,
+      CASE WHEN NULLIF(notice_type, '') IS NULL THEN summary END AS summary
+      FROM announcements`).all<Record<string, unknown>>();
+    const live = rows.filter((row) => !isDemoAnnouncement({ id: String(row.id), isDemo: Boolean(Number(row.is_demo)) }));
+    const today = turkeyDate.format(new Date());
+    return (live.length > 0 ? live : rows).map((row) => {
+      const id = String(row.id);
+      const source = String(row.source) as Announcement['source'];
+      const noticeType = row.notice_type ? String(row.notice_type) as NoticeType : classifyAnnouncement({
+        source, institution: String(row.institution), title: String(row.title), description: String(row.summary),
+      }).noticeType;
+      return {
+        id,
+        source,
+        status: getApplicationStatus({
+          id, source, noticeType,
+          status: String(row.status) as Announcement['status'],
+          publishedAt: String(row.published_at), deadlineAt: String(row.deadline_at),
+        }, today),
+        sourceListedOn: row.source_listed_on == null ? null : String(row.source_listed_on),
+        firstIngestedAt: row.created_at == null ? null : String(row.created_at),
+      };
+    });
+  }
+
   async getAnnouncementById(id: string): Promise<Announcement | null> {
     await this.ensureSeeded();
     const row = await this.db
@@ -874,17 +906,17 @@ export class D1Adapter implements DatabaseAdapter {
         inserted += 1;
       }
 
-      const cls = classifyAnnouncement({
-        source: item.source,
-        institution: item.institution,
-        title: item.title,
-        description: item.summary,
-      });
+      let { employmentType, noticeType, examType } = item;
+      if (employmentType == null || noticeType == null || examType == null) {
+        const classification = classifyAnnouncement({
+          source: item.source, institution: item.institution, title: item.title, description: item.summary,
+        });
+        employmentType ??= classification.employmentType;
+        noticeType ??= classification.noticeType;
+        examType ??= classification.examType;
+      }
 
       const incomingEnrichment: EnrichmentStatus = item.enrichmentStatus ?? 'pending';
-      const employmentType = item.employmentType ?? cls.employmentType;
-      const noticeType = item.noticeType ?? cls.noticeType;
-      const examType = item.examType ?? cls.examType;
       const mergedSources = mergeVerifiedSources(existing?.verifiedSources, item.verifiedSources);
       const verifiedSourcesJson = JSON.stringify(mergedSources);
       const isDemoInt = isDemoAnnouncement(item) ? 1 : 0;
