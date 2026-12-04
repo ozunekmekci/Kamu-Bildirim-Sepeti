@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -25,20 +25,155 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/kbs-xcode" CODE_SIGNING_ALLOWED=NO build
       - name: Package the unsigned arm64 device build
+        id: package
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/kbs-xcode/Build/Products/Release-iphoneos/KamuBildirimSepeti.app"
           xcrun lipo "$app/KamuBildirimSepeti" -verify_arch arm64
           xcrun lipo -archs "$app/KamuBildirimSepeti"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          build_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")
+          min_os=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist" 2>/dev/null || echo "17.0")
+          echo "Bundle: $bundle_id v$version ($build_version), minOS $min_os"
           mkdir -p "$RUNNER_TEMP/kbs-ipa/Payload" "$RUNNER_TEMP/kbs-artifacts"
           ditto "$app" "$RUNNER_TEMP/kbs-ipa/Payload/KamuBildirimSepeti.app"
           cd "$RUNNER_TEMP/kbs-ipa"
-          /usr/bin/zip -qry "$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-imzasiz.ipa" Payload
-          shasum -a 256 "$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-imzasiz.ipa"
+          ipa="$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-imzasiz.ipa"
+          versioned_ipa="$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-${version}-${build_version}.ipa"
+          /usr/bin/zip -qry "$ipa" Payload
+          cp "$ipa" "$versioned_ipa"
+          ipa_size=$(stat -f%z "$ipa")
+          ipa_sha256=$(shasum -a 256 "$ipa" | awk '{print $1}')
+          echo "$ipa_sha256  $ipa"
+          {
+            echo "bundle_id=$bundle_id"
+            echo "version=$version"
+            echo "build_version=$build_version"
+            echo "min_os=$min_os"
+            echo "ipa_size=$ipa_size"
+            echo "ipa_sha256=$ipa_sha256"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: kamu-bildirim-sepeti-ios
-          path: '${{ runner.temp }}/kbs-artifacts/*.ipa'
+          path: '${{ runner.temp }}/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-imzasiz.ipa'
           retention-days: 14
           if-no-files-found: error
+      - name: Publish SideStore auto-update source
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUNDLE_ID: ${{ steps.package.outputs.bundle_id }}
+          VERSION: ${{ steps.package.outputs.version }}
+          BUILD_VERSION: ${{ steps.package.outputs.build_version }}
+          MIN_OS: ${{ steps.package.outputs.min_os }}
+          IPA_SIZE: ${{ steps.package.outputs.ipa_size }}
+          IPA_SHA256: ${{ steps.package.outputs.ipa_sha256 }}
+        run: |
+          set -euo pipefail
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          export COMMIT_MSG
+          gh release view ios-beta -R "$REPO" >/dev/null 2>&1 || \
+            gh release create ios-beta -R "$REPO" \
+              --title "Kamu Bildirim Sepeti iOS Beta" \
+              --notes "SideStore otomatik guncelleme kaynagi." \
+              --prerelease
+
+          prev_json="$RUNNER_TEMP/prev-source.json"
+          gh release download ios-beta -R "$REPO" -p 'sidestore-source.json' -O "$prev_json" 2>/dev/null || true
+          export PREV_JSON="$prev_json"
+          export OUT_JSON="$RUNNER_TEMP/kbs-artifacts/sidestore-source.json"
+
+          python3 - <<'PY'
+          import datetime, json, os
+
+          repo = os.environ["REPO"]
+          bundle_id = os.environ["BUNDLE_ID"]
+          version = os.environ["VERSION"]
+          build_version = os.environ["BUILD_VERSION"]
+          min_os = os.environ["MIN_OS"]
+          ipa_size = int(os.environ["IPA_SIZE"])
+          ipa_sha256 = os.environ["IPA_SHA256"]
+          commit_msg = os.environ.get("COMMIT_MSG", "").strip()
+          prev_path = os.environ["PREV_JSON"]
+          out_path = os.environ["OUT_JSON"]
+
+          release_base = f"https://github.com/{repo}/releases/download/ios-beta"
+          source_url = f"{release_base}/sidestore-source.json"
+          icon_url = "https://kpssportal.ozunekmekci.workers.dev/icons/kbs-512.png"
+          ipa_name = f"Kamu-Bildirim-Sepeti-iOS-{version}-{build_version}.ipa"
+          now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          prev_versions = []
+          if os.path.exists(prev_path):
+              try:
+                  with open(prev_path, "r", encoding="utf-8") as fh:
+                      prev = json.load(fh)
+                  apps = prev.get("apps") or []
+                  if apps and isinstance(apps[0], dict):
+                      prev_versions = apps[0].get("versions") or []
+              except Exception:
+                  prev_versions = []
+
+          new_entry = {
+              "version": version,
+              "buildVersion": build_version,
+              "date": now_iso,
+              "localizedDescription": commit_msg or f"Surum {version} ({build_version})",
+              "downloadURL": f"{release_base}/{ipa_name}",
+              "size": ipa_size,
+              "sha256": ipa_sha256,
+              "minOSVersion": min_os,
+          }
+
+          versions = [new_entry]
+          seen = {(version, str(build_version))}
+          for item in prev_versions:
+              if not isinstance(item, dict):
+                  continue
+              key = (str(item.get("version", "")), str(item.get("buildVersion", "")))
+              if key in seen:
+                  continue
+              seen.add(key)
+              versions.append(item)
+              if len(versions) >= 10:
+                  break
+
+          payload = {
+              "name": "Kamu Bildirim Sepeti",
+              "subtitle": "Resmî kamu personeli alımı ilanları",
+              "identifier": "dev.ozunekmekci.kamubildirimsepeti.source",
+              "sourceURL": source_url,
+              "iconURL": icon_url,
+              "tintColor": "#B91C1C",
+              "apps": [
+                  {
+                      "name": "Kamu Bildirim Sepeti",
+                      "bundleIdentifier": bundle_id,
+                      "developerName": "Ozun Ekmekci",
+                      "subtitle": "Resmî kamu personeli alımı ilanları",
+                      "localizedDescription": "Kariyer Kapısı, SBB Kamu İlan, İŞKUR ve Resmî Gazete ilanlarını tek ekranda takip edin. İlanı yayımlayan kamu kurumunun resmî metni bağlayıcıdır.",
+                      "iconURL": icon_url,
+                      "tintColor": "#B91C1C",
+                      "appPermissions": {
+                          "entitlements": [],
+                          "privacy": {},
+                      },
+                      "versions": versions,
+                  }
+              ],
+              "news": [],
+          }
+
+          with open(out_path, "w", encoding="utf-8") as fh:
+              json.dump(payload, fh, ensure_ascii=False, indent=2)
+          PY
+
+          python3 -m json.tool "$OUT_JSON" >/dev/null
+          gh release upload ios-beta \
+            "$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-${VERSION}-${BUILD_VERSION}.ipa" \
+            "$RUNNER_TEMP/kbs-artifacts/Kamu-Bildirim-Sepeti-iOS-imzasiz.ipa" \
+            "$OUT_JSON" \
+            --clobber -R "$REPO"
