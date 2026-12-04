@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-private enum FeedFilter: String, CaseIterable {
+enum FeedFilter: String, CaseIterable {
     case open = "acik", upcoming = "yaklasan", closed = "kapali", all = "hepsi"
     var title: String {
         switch self {
@@ -13,19 +13,48 @@ private enum FeedFilter: String, CaseIterable {
     }
 }
 
+enum FeedSort: String, CaseIterable {
+    case deadline
+    case newest
+    case quota
+
+    var title: String {
+        switch self {
+        case .deadline: "Son başvuru yaklaşan"
+        case .newest: "En yeni"
+        case .quota: "Kontenjan (yüksekten)"
+        }
+    }
+}
+
 struct FeedView: View {
     @EnvironmentObject private var account: AccountStore
-    var onOpenAccount: () -> Void = {}
+    var onOpenSettings: () -> Void = {}
 
-    @State private var filter: FeedFilter = .open
-    @State private var source = "hepsi"
+    @State private var filter: FeedFilter
+    @State private var source: String
     @State private var employmentType = "hepsi"
-    @State private var interviewFreeOnly = false
+    @State private var selectedCity = ""
+    @State private var interviewFreeOnly: Bool
+    @State private var sort: FeedSort = .deadline
     @State private var search = ""
+    @State private var showingCityPicker = false
     @State private var feed: FeedResponse?
     @State private var failure: String?
+    @State private var actionError: String?
 
-    private let sources = [
+    init(onOpenSettings: @escaping () -> Void = {}) {
+        self.onOpenSettings = onOpenSettings
+        let defaults = UserDefaults.standard
+        let defaultStatus = defaults.string(forKey: "kbs.defaultStatus") ?? FeedFilter.open.rawValue
+        let defaultSource = defaults.string(forKey: "kbs.defaultSource") ?? "hepsi"
+        let defaultInterviewFree = defaults.bool(forKey: "kbs.defaultInterviewFree")
+        _filter = State(initialValue: FeedFilter(rawValue: defaultStatus) ?? .open)
+        _source = State(initialValue: defaultSource)
+        _interviewFreeOnly = State(initialValue: defaultInterviewFree)
+    }
+
+    private let sources: [(String, String)] = [
         ("hepsi", "Tüm kaynaklar"),
         ("kariyer_kapisi", "Kariyer Kapısı"),
         ("sbb", "SBB Kamu İlan"),
@@ -33,7 +62,7 @@ struct FeedView: View {
         ("resmi_gazete", "Resmî Gazete")
     ]
 
-    private let employmentTypes = [
+    private let employmentTypes: [(String, String)] = [
         ("hepsi", "Tüm kategoriler"),
         ("memur_ab", "Memur (A / B)"),
         ("sozlesmeli_4b", "Sözleşmeli 4/B"),
@@ -43,7 +72,11 @@ struct FeedView: View {
     ]
 
     private var hasSecondaryFilter: Bool {
-        source != "hepsi" || employmentType != "hepsi" || interviewFreeOnly
+        source != "hepsi"
+            || employmentType != "hepsi"
+            || !selectedCity.isEmpty
+            || interviewFreeOnly
+            || sort != .deadline
     }
 
     private var hasAnyFilter: Bool {
@@ -55,27 +88,40 @@ struct FeedView: View {
             filter.rawValue,
             source,
             employmentType,
+            selectedCity,
             interviewFreeOnly ? "1" : "0",
             search,
             account.user?.email ?? ""
         ].joined(separator: "|")
     }
 
+    private var sortedItems: [Announcement]? {
+        guard let items = feed?.items else { return nil }
+        switch sort {
+        case .deadline:
+            return items
+        case .newest:
+            return items.sorted {
+                if $0.publishedAt != $1.publishedAt {
+                    return $0.publishedAt > $1.publishedAt
+                }
+                return $0.deadlineAt < $1.deadlineAt
+            }
+        case .quota:
+            return items.sorted {
+                let q0 = $0.quota ?? 0
+                let q1 = $1.quota ?? 0
+                if q0 != q1 { return q0 > q1 }
+                return $0.deadlineAt < $1.deadlineAt
+            }
+        }
+    }
+
     private var activeSummaryHeader: String {
-        var parts: [String] = []
         if let total = feed?.total {
-            parts.append("\(total) ilan")
+            return "\(total) ilan"
         }
-        if source != "hepsi", let label = sources.first(where: { $0.0 == source })?.1 {
-            parts.append(label)
-        }
-        if employmentType != "hepsi", let label = employmentTypes.first(where: { $0.0 == employmentType })?.1 {
-            parts.append(label)
-        }
-        if interviewFreeOnly {
-            parts.append("Mülakatsız")
-        }
-        return parts.isEmpty ? filter.title : parts.joined(separator: " · ")
+        return filter.title
     }
 
     var body: some View {
@@ -87,6 +133,31 @@ struct FeedView: View {
                 .pickerStyle(.segmented)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 .listRowBackground(Color.clear)
+
+                if hasSecondaryFilter {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if source != "hepsi", let label = sources.first(where: { $0.0 == source })?.1 {
+                                ActiveFilterChip(label: label) { source = "hepsi" }
+                            }
+                            if employmentType != "hepsi", let label = employmentTypes.first(where: { $0.0 == employmentType })?.1 {
+                                ActiveFilterChip(label: label) { employmentType = "hepsi" }
+                            }
+                            if !selectedCity.isEmpty {
+                                ActiveFilterChip(label: selectedCity) { selectedCity = "" }
+                            }
+                            if interviewFreeOnly {
+                                ActiveFilterChip(label: "Mülakatsız") { interviewFreeOnly = false }
+                            }
+                            if sort != .deadline {
+                                ActiveFilterChip(label: sort.title) { sort = .deadline }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                    .listRowBackground(Color.clear)
+                }
             }
 
             if let failure {
@@ -96,7 +167,7 @@ struct FeedView: View {
                         .padding(.vertical, 24)
                         .listRowBackground(Color.clear)
                 }
-            } else if let items = feed?.items {
+            } else if let items = sortedItems {
                 if items.isEmpty {
                     Section {
                         ContentUnavailableView {
@@ -116,10 +187,24 @@ struct FeedView: View {
                 } else {
                     Section {
                         ForEach(items) { announcement in
+                            let isSaved = account.savedIds.contains(announcement.id)
                             NavigationLink {
                                 AnnouncementDetail(id: announcement.id)
                             } label: {
-                                AnnouncementRow(announcement: announcement)
+                                AnnouncementRow(announcement: announcement, isSaved: isSaved)
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if account.user != nil {
+                                    Button(role: isSaved ? .destructive : nil) {
+                                        Task { await toggleRowSave(announcement.id) }
+                                    } label: {
+                                        Label(
+                                            isSaved ? "Kaldır" : "Kaydet",
+                                            systemImage: isSaved ? "bookmark.slash" : "bookmark.fill"
+                                        )
+                                    }
+                                    .tint(isSaved ? .red : .accentColor)
+                                }
                             }
                         }
                     } header: {
@@ -130,7 +215,7 @@ struct FeedView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Önizlemede \(items.count) / \(total) ilan gösteriliyor. Arama yaparak tüm ilanlarda filtreleme yapabilirsiniz.")
                                 if account.user == nil {
-                                    Button("Tam akış için Hesap sekmesine git", action: onOpenAccount)
+                                    Button("Tam akış için Ayarlar'dan giriş yapın", action: onOpenSettings)
                                         .font(.footnote.weight(.medium))
                                 }
                             }
@@ -168,6 +253,17 @@ struct FeedView: View {
                     Picker("Kategori", selection: $employmentType) {
                         ForEach(employmentTypes, id: \.0) { Text($0.1).tag($0.0) }
                     }
+                    Button {
+                        showingCityPicker = true
+                    } label: {
+                        Label(
+                            selectedCity.isEmpty ? "Şehir seç" : "Şehir: \(selectedCity)",
+                            systemImage: "mappin.and.ellipse"
+                        )
+                    }
+                    Picker("Sıralama", selection: $sort) {
+                        ForEach(FeedSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
                     Toggle("Sadece mülakatsız (KPSS)", isOn: $interviewFreeOnly)
                     if hasSecondaryFilter {
                         Divider()
@@ -183,23 +279,42 @@ struct FeedView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingCityPicker) {
+            CityPickerSheet(selectedCity: $selectedCity, emptyLabel: "Tüm iller")
+        }
         .task(id: queryTaskKey) {
             if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 try? await Task.sleep(for: .milliseconds(300))
             }
             if !Task.isCancelled { await load() }
         }
+        .alert(
+            "Kayıtlı ilanlar",
+            isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })
+        ) {
+            Button("Tamam", role: .cancel) { actionError = nil }
+        } message: { Text(actionError ?? "") }
     }
 
     private func resetSecondaryFilters() {
         source = "hepsi"
         employmentType = "hepsi"
+        selectedCity = ""
         interviewFreeOnly = false
+        sort = .deadline
     }
 
     private func resetFilters() {
         resetSecondaryFilters()
         search = ""
+    }
+
+    private func toggleRowSave(_ id: String) async {
+        do {
+            _ = try await account.toggleSaved(announcementId: id)
+        } catch {
+            actionError = Portal.message(for: error)
+        }
     }
 
     private func load() async {
@@ -212,6 +327,9 @@ struct FeedView: View {
         if employmentType != "hepsi" {
             query.append(URLQueryItem(name: "employmentType", value: employmentType))
         }
+        if !selectedCity.isEmpty {
+            query.append(URLQueryItem(name: "city", value: selectedCity))
+        }
         if interviewFreeOnly {
             query.append(URLQueryItem(name: "examType", value: "kpss_only"))
         }
@@ -222,6 +340,90 @@ struct FeedView: View {
         } catch {
             if !Task.isCancelled { failure = Portal.message(for: error) }
         }
+    }
+}
+
+struct CityPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selectedCity: String
+    var emptyLabel = "Seçilmedi"
+    @State private var query = ""
+
+    private var filteredCities: [String] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return TurkishLocations.cities }
+        return TurkishLocations.cities.filter {
+            $0.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        selectedCity = ""
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(emptyLabel)
+                            Spacer()
+                            if selectedCity.isEmpty {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
+
+                Section {
+                    ForEach(filteredCities, id: \.self) { city in
+                        Button {
+                            selectedCity = city
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(city)
+                                Spacer()
+                                if selectedCity == city {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                }
+            }
+            .navigationTitle("İl seç")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, prompt: "İl ara")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Kapat") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+private struct ActiveFilterChip: View {
+    let label: String
+    let onClear: () -> Void
+
+    var body: some View {
+        Button(action: onClear) {
+            HStack(spacing: 4) {
+                Text(label)
+                Image(systemName: "xmark.circle.fill")
+                    .font(.caption2)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.tint)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.accentColor.opacity(0.14), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -283,6 +485,7 @@ private struct TagFlow: Layout {
 
 struct AnnouncementRow: View {
     let announcement: Announcement
+    var isSaved: Bool = false
 
     private var hasTags: Bool {
         announcement.isCorrection
@@ -294,12 +497,17 @@ struct AnnouncementRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(announcement.institution)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
+                if isSaved {
+                    Image(systemName: "bookmark.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.tint)
+                }
                 if let badge = announcement.deadlineBadge {
                     let tint: Color = badge.urgent
                         ? .red
@@ -540,6 +748,9 @@ struct AnnouncementDetail: View {
             try Task.checkCancellation()
             detail = result
             saved = result.saved
+            if account.user != nil {
+                account.markSaved(id: id, isSaved: result.saved)
+            }
         } catch { if !Task.isCancelled { loadError = Portal.message(for: error) } }
     }
 
@@ -547,36 +758,32 @@ struct AnnouncementDetail: View {
         guard !saving else { return }
         saving = true
         defer { saving = false }
+        account.markSaved(id: id, isSaved: saved)
         do {
-            let input = SavedChange(announcementId: id)
-            if saved {
-                _ = try await account.portal.write(RemoveResponse.self, ["saved"], method: "DELETE", body: input)
-            } else {
-                _ = try await account.portal.write(SaveResponse.self, ["saved"], body: input)
-            }
-            saved.toggle()
-            account.updateSaved()
-        } catch { saveError = Portal.message(for: error) }
+            saved = try await account.toggleSaved(announcementId: id)
+        } catch {
+            saveError = Portal.message(for: error)
+        }
     }
 }
 
 struct SavedView: View {
     @EnvironmentObject private var account: AccountStore
-    var onOpenAccount: () -> Void = {}
+    var onOpenSettings: () -> Void = {}
 
-    @State private var entries: [SavedEntry]?
+    @State private var savedResponse: SavedResponse?
     @State private var failure: String?
     @State private var removeError: String?
 
     var body: some View {
         List {
-            if let entries, account.user != nil, !entries.isEmpty {
+            if let savedResponse, account.user != nil, !savedResponse.items.isEmpty {
                 Section {
-                    ForEach(entries) { entry in
+                    ForEach(savedResponse.items) { entry in
                         NavigationLink {
                             AnnouncementDetail(id: entry.id)
                         } label: {
-                            AnnouncementRow(announcement: entry.announcement)
+                            AnnouncementRow(announcement: entry.announcement, isSaved: true)
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
@@ -587,8 +794,12 @@ struct SavedView: View {
                         }
                     }
                 } header: {
-                    Text("\(entries.count) kayıtlı ilan")
+                    Text("\(savedResponse.items.count) kayıtlı ilan")
                         .textCase(nil)
+                } footer: {
+                    if let limit = savedResponse.limit {
+                        Text("Ücretsiz planda \(savedResponse.items.count) / \(limit) kayıt hakkı kullanılıyor.")
+                    }
                 }
             }
         }
@@ -603,19 +814,19 @@ struct SavedView: View {
                 ContentUnavailableView {
                     Label("Giriş yapın", systemImage: "person.crop.circle")
                 } description: {
-                    Text("Kayıtlı ilanlarınızı görmek için Hesap sekmesini açın.")
+                    Text("Kayıtlı ilanlarınızı görmek için Ayarlar sekmesinden giriş yapın.")
                 } actions: {
-                    Button("Hesap sekmesine git", action: onOpenAccount)
+                    Button("Ayarlar'a git", action: onOpenSettings)
                         .buttonStyle(.borderedProminent)
                 }
             } else if let failure {
                 LoadingFailure(message: failure) { Task { await load() } }
-            } else if let entries {
-                if entries.isEmpty {
+            } else if let savedResponse {
+                if savedResponse.items.isEmpty {
                     ContentUnavailableView(
                         "Kayıtlı ilan yok",
                         systemImage: "bookmark",
-                        description: Text("Bir ilanın detayındaki yer imi düğmesine dokunun.")
+                        description: Text("Bir ilanı sola kaydırarak veya detaydaki yer imi düğmesiyle kaydedin.")
                     )
                 }
             } else {
@@ -623,7 +834,7 @@ struct SavedView: View {
             }
         }
         .task(id: account.savedChanges) {
-            entries = nil
+            savedResponse = nil
             if account.user != nil { await load() }
         }
         .alert(
@@ -639,22 +850,100 @@ struct SavedView: View {
         do {
             let response = try await account.portal.read(SavedResponse.self, ["saved"])
             try Task.checkCancellation()
-            entries = response.items
+            savedResponse = response
         } catch { if !Task.isCancelled { failure = Portal.message(for: error) } }
     }
 
     private func remove(id: String) async {
         do {
-            _ = try await account.portal.write(
+            _ = try await account.portal.delete(
                 RemoveResponse.self,
                 ["saved"],
-                method: "DELETE",
-                body: SavedChange(announcementId: id)
+                query: [URLQueryItem(name: "announcementId", value: id)]
             )
-            entries?.removeAll { $0.id == id }
+            account.markSaved(id: id, isSaved: false)
             account.updateSaved()
         } catch {
             removeError = Portal.message(for: error)
+        }
+    }
+}
+
+struct MatchedAnnouncementsView: View {
+    @EnvironmentObject private var account: AccountStore
+    @State private var response: MatchedResponse?
+    @State private var failure: String?
+
+    var body: some View {
+        List {
+            if let response, !response.locked, !response.items.isEmpty {
+                Section {
+                    ForEach(response.items) { entry in
+                        NavigationLink {
+                            AnnouncementDetail(id: entry.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                AnnouncementRow(
+                                    announcement: entry.announcement,
+                                    isSaved: account.savedIds.contains(entry.id)
+                                )
+                                if let firstReason = entry.evaluation.matchedReasons.first {
+                                    Label(firstReason, systemImage: "checkmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.primary, .green)
+                                        .lineLimit(2)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("\(response.totalMatches) uygun ilan (\(response.evaluatedCount) açık ilan içinde)")
+                        .textCase(nil)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Bana uygun ilanlar")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .overlay {
+            if let failure {
+                LoadingFailure(message: failure) { Task { await load() } }
+            } else if let response {
+                if response.locked {
+                    ContentUnavailableView(
+                        "Premium özellik",
+                        systemImage: "lock.shield",
+                        description: Text("Profil eşleştirmesi Premium hesaplarda açıktır. İlan detayından temel bilgileri görüntüleyebilirsiniz.")
+                    )
+                } else if !response.profileConfigured {
+                    ContentUnavailableView(
+                        "Profiliniz henüz boş",
+                        systemImage: "person.text.rectangle",
+                        description: Text("Öğrenim düzeyi, KPSS puanı veya takip tercihlerinizi kaydedip tekrar deneyin.")
+                    )
+                } else if response.items.isEmpty {
+                    ContentUnavailableView(
+                        "Eşleşen açık ilan yok",
+                        systemImage: "sparkles",
+                        description: Text("Mevcut \(response.evaluatedCount) açık ilanın hiçbiri seçtiğiniz şartlarla tam eşleşmedi.")
+                    )
+                }
+            } else {
+                ProgressView("Uygun ilanlar taranıyor")
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        failure = nil
+        do {
+            let result = try await account.portal.read(MatchedResponse.self, ["announcements", "matched"])
+            try Task.checkCancellation()
+            response = result
+        } catch {
+            if !Task.isCancelled { failure = Portal.message(for: error) }
         }
     }
 }

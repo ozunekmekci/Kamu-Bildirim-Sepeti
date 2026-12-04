@@ -1,0 +1,336 @@
+import SwiftUI
+
+struct ProfileView: View {
+    @EnvironmentObject private var account: AccountStore
+    var onOpenSettings: () -> Void = {}
+
+    @State private var education = ""
+    @State private var scoreType = ""
+    @State private var score = ""
+    @State private var city = ""
+    @State private var watch = WatchPreferences.empty
+    @State private var newTitle = ""
+    @State private var newInstitution = ""
+    @State private var showingResidenceCityPicker = false
+
+    @State private var loading = true
+    @State private var saving = false
+    @State private var loaded = false
+    @State private var saveCount = 0
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            if account.user == nil {
+                EmptyView()
+            } else if loading && !loaded {
+                Section {
+                    HStack {
+                        Spacer()
+                        ProgressView("Profil yükleniyor")
+                        Spacer()
+                    }
+                    .padding(.vertical, 24)
+                    .listRowBackground(Color.clear)
+                }
+            } else if loaded {
+                Section {
+                    NavigationLink {
+                        MatchedAnnouncementsView()
+                    } label: {
+                        Label("Bana uygun ilanlar", systemImage: "sparkles")
+                            .fontWeight(.medium)
+                    }
+                } header: {
+                    Text("Kişisel eşleşme")
+                }
+
+                Section("Öğrenim ve KPSS") {
+                    Picker("Öğrenim düzeyi", selection: $education) {
+                        Text("Seçilmedi").tag("")
+                        Text("Ortaöğretim").tag("ortaogretim")
+                        Text("Ön lisans").tag("onlisans")
+                        Text("Lisans").tag("lisans")
+                    }
+                    Picker("Puan türü", selection: $scoreType) {
+                        Text("Seçilmedi").tag("")
+                        ForEach(["P3", "P93", "P94"], id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("KPSS puanı", text: $score)
+                        .keyboardType(.decimalPad)
+                    Button {
+                        showingResidenceCityPicker = true
+                    } label: {
+                        LabeledContent("İkamet ili", value: city.isEmpty ? "Seçilmedi" : city)
+                    }
+                    .foregroundStyle(.primary)
+                }
+
+                Section {
+                    HStack {
+                        TextField("Örn: Mühendis, Memur, Hemşire", text: $newTitle)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.done)
+                            .onSubmit { addTitle() }
+                        Button("Ekle") { addTitle() }
+                            .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    ForEach(watch.titles, id: \.self) { title in
+                        Text(title)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button("Sil", role: .destructive) {
+                                    watch.titles.removeAll { $0 == title }
+                                }
+                            }
+                    }
+                } header: {
+                    Text("Takip edilen unvanlar")
+                } footer: {
+                    if watch.titles.isEmpty {
+                        Text("Unvan ekleyip sola kaydırarak silebilirsiniz.")
+                    }
+                }
+
+                Section("Takip edilen konumlar") {
+                    NavigationLink {
+                        MultiStringPickerView(
+                            title: "Bölgeler",
+                            options: TurkishLocations.regions,
+                            selection: $watch.regions,
+                            searchable: false
+                        )
+                    } label: {
+                        LabeledContent(
+                            "Bölgeler",
+                            value: watch.regions.isEmpty ? "Seçilmedi" : "\(watch.regions.count) bölge"
+                        )
+                    }
+
+                    NavigationLink {
+                        MultiStringPickerView(
+                            title: "Görev illeri",
+                            options: TurkishLocations.cities,
+                            selection: $watch.cities,
+                            searchable: true
+                        )
+                    } label: {
+                        LabeledContent(
+                            "Görev illeri",
+                            value: watch.cities.isEmpty ? "Seçilmedi" : "\(watch.cities.count) il"
+                        )
+                    }
+                }
+
+                Section("Takip edilen kurumlar") {
+                    HStack {
+                        TextField("Örn: Sağlık Bakanlığı", text: $newInstitution)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.done)
+                            .onSubmit { addInstitution() }
+                        Button("Ekle") { addInstitution() }
+                            .disabled(newInstitution.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    ForEach(watch.institutions, id: \.self) { inst in
+                        Text(inst)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button("Sil", role: .destructive) {
+                                    watch.institutions.removeAll { $0 == inst }
+                                }
+                            }
+                    }
+                }
+
+                Section {
+                    Button {
+                        Task { await save() }
+                    } label: {
+                        if saving {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Kaydediliyor")
+                            }
+                        } else {
+                            Text("Profili kaydet").fontWeight(.semibold)
+                        }
+                    }
+                    .disabled(saving)
+                }
+            } else {
+                Section {
+                    LoadingFailure(message: message ?? "Profil yüklenemedi.") {
+                        Task { await load() }
+                    }
+                }
+            }
+
+            if let message, loaded {
+                Section {
+                    Label(message, systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary, .green)
+                }
+            }
+        }
+        .navigationTitle("Profil")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            if account.user != nil && loaded {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Kaydet") { Task { await save() } }
+                        .disabled(saving)
+                }
+            }
+        }
+        .overlay {
+            if account.user == nil {
+                ContentUnavailableView {
+                    Label("Giriş yapın", systemImage: "person.text.rectangle")
+                } description: {
+                    Text("Aday profilinizi ve kadro takip tercihlerinizi yönetmek için Ayarlar sekmesinden giriş yapın.")
+                } actions: {
+                    Button("Ayarlar'a git", action: onOpenSettings)
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .sheet(isPresented: $showingResidenceCityPicker) {
+            CityPickerSheet(selectedCity: $city, emptyLabel: "Seçilmedi")
+        }
+        .sensoryFeedback(.success, trigger: saveCount)
+        .task(id: account.user?.email ?? "") {
+            if account.user != nil {
+                await load()
+            } else {
+                loaded = false
+                loading = false
+                message = nil
+            }
+        }
+    }
+
+    private func addTitle() {
+        let cleaned = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        if !watch.titles.contains(where: { $0.localizedCaseInsensitiveCompare(cleaned) == .orderedSame }) {
+            watch.titles.append(cleaned)
+        }
+        newTitle = ""
+    }
+
+    private func addInstitution() {
+        let cleaned = newInstitution.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        if !watch.institutions.contains(where: { $0.localizedCaseInsensitiveCompare(cleaned) == .orderedSame }) {
+            watch.institutions.append(cleaned)
+        }
+        newInstitution = ""
+    }
+
+    private func load() async {
+        loading = true
+        message = nil
+        defer { loading = false }
+        do {
+            let response = try await account.portal.read(ProfileResponse.self, ["profile"])
+            try Task.checkCancellation()
+            education = response.profile?.educationLevel ?? ""
+            scoreType = response.profile?.kpssScoreType ?? ""
+            score = response.profile?.kpssScore.map { $0.formatted(.number.grouping(.never)) } ?? ""
+            city = response.profile?.residenceCity ?? ""
+            watch = response.profile?.watchPreferences ?? .empty
+            loaded = true
+        } catch {
+            if !Task.isCancelled { message = Portal.message(for: error) }
+        }
+    }
+
+    private func save() async {
+        guard !saving else { return }
+        let rawScore = score.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        let value = Double(rawScore)
+        if !rawScore.isEmpty && (value == nil || !(0...100).contains(value ?? -1)) {
+            message = "KPSS puanı 0 ile 100 arasında olmalı."
+            return
+        }
+        saving = true
+        message = nil
+        defer { saving = false }
+        let trimmedCity = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        let input = ProfileInput(
+            educationLevel: education.isEmpty ? nil : education,
+            kpssScoreType: scoreType.isEmpty ? nil : scoreType,
+            kpssScore: value,
+            residenceCity: trimmedCity.isEmpty ? nil : trimmedCity,
+            watchPreferences: watch
+        )
+        do {
+            _ = try await account.portal.write(ProfileResponse.self, ["profile"], method: "PUT", body: input)
+            saveCount += 1
+            message = "Profil ve takip tercihleri kaydedildi."
+        } catch {
+            message = Portal.message(for: error)
+        }
+    }
+}
+
+private struct MultiStringPickerView: View {
+    let title: String
+    let options: [String]
+    @Binding var selection: [String]
+    let searchable: Bool
+    @State private var query = ""
+
+    private var visibleOptions: [String] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return options }
+        return options.filter { $0.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    var body: some View {
+        List {
+            if !selection.isEmpty {
+                Section {
+                    Button("Seçimi temizle (\(selection.count))", role: .destructive) {
+                        selection = []
+                    }
+                }
+            }
+            Section {
+                ForEach(visibleOptions, id: \.self) { item in
+                    let isSelected = selection.contains(item)
+                    Button {
+                        if isSelected {
+                            selection.removeAll { $0 == item }
+                        } else {
+                            selection.append(item)
+                        }
+                    } label: {
+                        HStack {
+                            Text(item)
+                            Spacer()
+                            if isSelected {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .if(searchable) { view in
+            view.searchable(text: $query, prompt: "Ara")
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func `if`<Content: View>(_ condition: Bool, transform: (Self) -> Content) -> some View {
+        if condition {
+            transform(self)
+        } else {
+            self
+        }
+    }
+}

@@ -11,6 +11,31 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+function isD1WriteQuotaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /exceeded D1|daily row write limit|code:\s*7500/i.test(msg);
+}
+
+function handleUnexpectedSavedError(action: 'POST' | 'DELETE', err: unknown, fallbackMessage: string) {
+  console.error(
+    `[api/saved] ${action} failed:`,
+    err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+  );
+  if (isD1WriteQuotaError(err)) {
+    return NextResponse.json(
+      {
+        error: 'Veritabanı günlük işlem limiti geçici olarak doldu. 03:00 (TSİ) sonrası otomatik açılacaktır.',
+        code: 'DB_QUOTA_EXCEEDED',
+      },
+      { status: 503 },
+    );
+  }
+  return NextResponse.json(
+    { error: fallbackMessage, code: 'INTERNAL_ERROR' },
+    { status: 500 },
+  );
+}
+
 export async function GET(request: Request) {
   const db = await getDb();
   const user = await getAuthenticatedUser(db, getSessionTokenFromRequest(request));
@@ -69,10 +94,7 @@ export async function POST(request: Request) {
         { status: err.status },
       );
     }
-    return NextResponse.json(
-      { error: 'İlan kaydedilirken hata oluştu.', code: 'INTERNAL_ERROR' },
-      { status: 500 },
-    );
+    return handleUnexpectedSavedError('POST', err, 'İlan kaydedilirken hata oluştu.');
   }
 }
 
@@ -110,9 +132,6 @@ export async function DELETE(request: Request) {
         { status: err.status },
       );
     }
-    return NextResponse.json(
-      { error: 'Kayıtlı ilan kaldırılırken hata oluştu.', code: 'INTERNAL_ERROR' },
-      { status: 500 },
-    );
+    return handleUnexpectedSavedError('DELETE', err, 'Kayıtlı ilan kaldırılırken hata oluştu.');
   }
 }

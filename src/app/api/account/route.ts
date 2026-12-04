@@ -43,6 +43,17 @@ export async function DELETE(request: Request) {
         { status: err.status },
       );
     }
+    const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    console.error('[api/account] DELETE failed:', msg);
+    if (/exceeded D1|daily row write limit|code:\s*7500/i.test(msg)) {
+      return NextResponse.json(
+        {
+          error: 'Veritabanı günlük işlem limiti geçici olarak doldu. 03:00 (TSİ) sonrası otomatik açılacaktır.',
+          code: 'DB_QUOTA_EXCEEDED',
+        },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
       { error: 'Hesap silinirken hata oluştu.', code: 'INTERNAL_ERROR' },
       { status: 500 },

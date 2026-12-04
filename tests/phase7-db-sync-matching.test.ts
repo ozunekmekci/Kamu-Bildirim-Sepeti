@@ -1060,4 +1060,139 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
       lastSuccessfulIngestAt: cp?.lastSuccessfulIngestAt,
     });
   });
+
+  it('skips unchanged announcement and position writes in D1Adapter.upsertAnnouncements', async () => {
+    const position: AnnouncementPosition = {
+      id: 'pos-skip-1',
+      announcementId: 'kk-skip-1',
+      title: 'Mühendis',
+      unvan: 'Mühendis',
+      city: 'ANKARA',
+      district: null,
+      quota: 3,
+      educationLevel: 'lisans',
+      kpssScoreType: 'P3',
+      minKpssScore: 70,
+      maxAge: null,
+      militaryRequired: false,
+      qualificationCodes: ['4531'],
+      evaluationMethod: null,
+      isInterviewFree: true,
+      requirementsSummary: 'KPSS P3 en az 70',
+    };
+    const item = makeLiveAnnouncement({
+      id: 'kk-skip-1',
+      externalId: 'KARIYER_KAPISI-skip-1',
+      contentHash: 'hash-1',
+      sourceListedOn: '2026-11-25',
+      enrichmentStatus: 'enriched',
+      verifiedSources: [
+        {
+          source: 'kariyer_kapisi',
+          sourceName: 'Kariyer Kapısı',
+          url: 'https://kariyerkapisi.gov.tr/IlanDetay?i=skip-1',
+        },
+      ],
+      positions: [position],
+    });
+
+    const annRows: Record<string, unknown>[] = [];
+    const posRows: Record<string, unknown>[] = [];
+    const writeSqls: string[] = [];
+
+    const makeStmt = (sql: string, bound: unknown[] = []): D1PreparedStatementLike => ({
+      bind: (...vals: unknown[]) => makeStmt(sql, vals),
+      first: async <T = Record<string, unknown>>() => {
+        if (sql.includes('SELECT COUNT(*)')) return { total: Math.max(annRows.length, 1) } as T;
+        return {} as T;
+      },
+      all: async <T = Record<string, unknown>>() => {
+        if (sql.includes('FROM announcements')) return { results: annRows as T[] };
+        if (sql.includes('FROM announcement_positions')) return { results: posRows as T[] };
+        return { results: [] as T[] };
+      },
+      run: async () => {
+        writeSqls.push(sql);
+        if (sql.startsWith('INSERT INTO announcements')) {
+          const row = {
+            id: bound[0],
+            external_id: bound[1],
+            source: bound[2],
+            source_name: bound[3],
+            source_url: bound[4],
+            institution: bound[5],
+            title: bound[6],
+            category: bound[7],
+            city: bound[8],
+            status: bound[9],
+            published_at: bound[10],
+            deadline_at: bound[11],
+            quota: bound[12],
+            summary: bound[13],
+            criteria_json: bound[14],
+            employment_type: bound[17],
+            notice_type: bound[18],
+            exam_type: bound[19],
+            organization_unit: bound[20],
+            apply_url: bound[21],
+            verified_sources_json: bound[22],
+            enrichment_status: bound[23],
+            content_hash: bound[24],
+            is_demo: bound[26],
+            source_listed_on: bound[27],
+          };
+          const idx = annRows.findIndex((r) => r.id === row.id);
+          if (idx >= 0) annRows[idx] = row;
+          else annRows.push(row);
+        } else if (sql.startsWith('DELETE FROM announcement_positions')) {
+          for (let i = posRows.length - 1; i >= 0; i -= 1) {
+            if (posRows[i].announcement_id === bound[0]) posRows.splice(i, 1);
+          }
+        } else if (sql.startsWith('INSERT INTO announcement_positions')) {
+          posRows.push({
+            id: bound[0],
+            announcement_id: bound[1],
+            title: bound[2],
+            unvan: bound[3],
+            city: bound[4],
+            district: bound[5],
+            quota: bound[6],
+            education_level: bound[7],
+            kpss_score_type: bound[8],
+            min_kpss_score: bound[9],
+            max_age: bound[10],
+            military_required: bound[11],
+            qualification_codes_json: bound[12],
+            evaluation_method: bound[13],
+            is_interview_free: bound[14],
+            requirements_summary: bound[15],
+            criteria_json: bound[16],
+          });
+        }
+        return { success: true, meta: { changes: 1 } };
+      },
+    });
+
+    const d1 = new D1Adapter({
+      prepare: (q) => makeStmt(q),
+      batch: async (stmts) => {
+        for (const s of stmts) await s.run();
+        return [];
+      },
+    });
+
+    await d1.upsertAnnouncements([item], { persistPositions: true });
+    expect(writeSqls.length).toBeGreaterThan(0);
+
+    writeSqls.length = 0;
+    const second = await d1.upsertAnnouncements([{ ...item, lastSeenAt: '2099-01-01T00:00:00Z' }], {
+      persistPositions: true,
+    });
+    expect(second.updated).toBe(1);
+    expect(writeSqls).toEqual([]);
+
+    await d1.upsertAnnouncements([{ ...item, quota: 20 }], { persistPositions: true });
+    expect(writeSqls.some((sql) => sql.startsWith('INSERT INTO announcements'))).toBe(true);
+    expect(writeSqls.some((sql) => sql.startsWith('INSERT INTO announcement_positions'))).toBe(false);
+  });
 });

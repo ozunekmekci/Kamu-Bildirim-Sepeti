@@ -18,6 +18,12 @@ struct Portal {
         try await request(type, path, method: method, body: JSONEncoder().encode(body))
     }
 
+    func delete<Value: Decodable>(
+        _ type: Value.Type, _ path: [String], query: [URLQueryItem] = []
+    ) async throws -> Value {
+        try await request(type, path, query: query, method: "DELETE")
+    }
+
     private func request<Value: Decodable>(
         _ type: Value.Type, _ path: [String], query: [URLQueryItem] = [],
         method: String = "GET", body: Data? = nil
@@ -56,6 +62,25 @@ struct Portal {
     }
 }
 
+enum TurkishLocations {
+    static let cities: [String] = [
+        "ADANA", "ADIYAMAN", "AFYONKARAHİSAR", "AĞRI", "AKSARAY", "AMASYA", "ANKARA", "ANTALYA",
+        "ARDAHAN", "ARTVİN", "AYDIN", "BALIKESİR", "BARTIN", "BATMAN", "BAYBURT", "BİLECİK",
+        "BİNGÖL", "BİTLİS", "BOLU", "BURDUR", "BURSA", "ÇANAKKALE", "ÇANKIRI", "ÇORUM",
+        "DENİZLİ", "DİYARBAKIR", "DÜZCE", "EDİRNE", "ELAZIĞ", "ERZİNCAN", "ERZURUM", "ESKİŞEHİR",
+        "GAZİANTEP", "GİRESUN", "GÜMÜŞHANE", "HAKKARİ", "HATAY", "IĞDIR", "ISPARTA", "İSTANBUL",
+        "İZMİR", "KAHRAMANMARAŞ", "KARABÜK", "KARAMAN", "KARS", "KASTAMONU", "KAYSERİ", "KIRIKKALE",
+        "KIRKLARELİ", "KIRŞEHİR", "KİLİS", "KOCAELİ", "KONYA", "KÜTAHYA", "MALATYA", "MANİSA",
+        "MARDİN", "MERSİN", "MUĞLA", "MUŞ", "NEVŞEHİR", "NİĞDE", "ORDU", "OSMANİYE",
+        "RİZE", "SAKARYA", "SAMSUN", "SİİRT", "SİNOP", "SİVAS", "ŞANLIURFA", "ŞIRNAK",
+        "TEKİRDAĞ", "TOKAT", "TRABZON", "TUNCELİ", "UŞAK", "VAN", "YALOVA", "YOZGAT", "ZONGULDAK"
+    ]
+
+    static let regions: [String] = [
+        "Ege", "Marmara", "Akdeniz", "İç Anadolu", "Karadeniz", "Doğu Anadolu", "Güneydoğu Anadolu"
+    ]
+}
+
 struct PortalError: LocalizedError {
     let message: String
     var status: Int? = nil
@@ -64,8 +89,21 @@ struct PortalError: LocalizedError {
 
 struct PortalFailure: Decodable { let error: String }
 struct EmptyBody: Encodable {}
-struct AccountUser: Decodable { let email: String; let fullName: String? }
-struct SessionResponse: Decodable { let user: AccountUser? }
+struct AccountUser: Decodable {
+    let email: String
+    let fullName: String?
+    let plan: String?
+}
+struct Entitlements: Decodable {
+    let plan: String
+    let maxSaved: Int?
+    let canUseProfileMatch: Bool?
+    let canInstantAlert: Bool?
+}
+struct SessionResponse: Decodable {
+    let user: AccountUser?
+    let entitlements: Entitlements?
+}
 struct LoginInput: Encodable { let email: String; let password: String }
 struct RegistrationInput: Encodable {
     let email: String
@@ -92,10 +130,39 @@ struct FeedResponse: Decodable {
     let limit: Int?
 }
 
-struct SavedResponse: Decodable { let items: [SavedEntry] }
+struct SavedResponse: Decodable {
+    let items: [SavedEntry]
+    let savedIds: [String]?
+    let limit: Int?
+    let plan: String?
+}
 struct SavedEntry: Decodable, Identifiable {
     let announcement: Announcement
     var id: String { announcement.id }
+}
+
+struct WatchPreferences: Codable, Equatable {
+    var titles: [String]
+    var cities: [String]
+    var regions: [String]
+    var institutions: [String]
+
+    static let empty = WatchPreferences(titles: [], cities: [], regions: [], institutions: [])
+
+    init(titles: [String], cities: [String], regions: [String], institutions: [String]) {
+        self.titles = titles
+        self.cities = cities
+        self.regions = regions
+        self.institutions = institutions
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        titles = try c.decodeIfPresent([String].self, forKey: .titles) ?? []
+        cities = try c.decodeIfPresent([String].self, forKey: .cities) ?? []
+        regions = try c.decodeIfPresent([String].self, forKey: .regions) ?? []
+        institutions = try c.decodeIfPresent([String].self, forKey: .institutions) ?? []
+    }
 }
 
 struct ProfileResponse: Decodable { let profile: CandidateProfile? }
@@ -104,14 +171,18 @@ struct CandidateProfile: Decodable {
     let kpssScoreType: String?
     let kpssScore: Double?
     let residenceCity: String?
+    let watchPreferences: WatchPreferences?
 }
 struct ProfileInput: Encodable {
     let educationLevel: String?
     let kpssScoreType: String?
     let kpssScore: Double?
     let residenceCity: String?
+    let watchPreferences: WatchPreferences
 
-    enum CodingKeys: String, CodingKey { case educationLevel, kpssScoreType, kpssScore, residenceCity }
+    enum CodingKeys: String, CodingKey {
+        case educationLevel, kpssScoreType, kpssScore, residenceCity, watchPreferences
+    }
 
     func encode(to encoder: Encoder) throws {
         var body = encoder.container(keyedBy: CodingKeys.self)
@@ -119,7 +190,69 @@ struct ProfileInput: Encodable {
         try body.encode(kpssScoreType, forKey: .kpssScoreType)
         try body.encode(kpssScore, forKey: .kpssScore)
         try body.encode(residenceCity, forKey: .residenceCity)
+        try body.encode(watchPreferences, forKey: .watchPreferences)
     }
+}
+
+struct NotificationPreferences: Decodable {
+    var emailEnabled: Bool
+    var instantNewAnnouncements: Bool
+    var deadlineRemindersEnabled: Bool
+    var reminderDaysBefore: Int
+    var onlyMatchingProfile: Bool
+}
+struct NotificationPrefsResponse: Decodable {
+    let preferences: NotificationPreferences
+    let entitlements: Entitlements?
+}
+struct NotificationPrefsInput: Encodable {
+    let emailEnabled: Bool
+    let instantNewAnnouncements: Bool
+    let deadlineRemindersEnabled: Bool
+    let reminderDaysBefore: Int
+    let onlyMatchingProfile: Bool
+}
+
+struct MatchedEntry: Decodable, Identifiable {
+    let announcement: Announcement
+    let evaluation: Match
+    var id: String { announcement.id }
+}
+struct MatchedResponse: Decodable {
+    let locked: Bool
+    let items: [MatchedEntry]
+    let totalMatches: Int
+    let evaluatedCount: Int
+    let profileConfigured: Bool
+    let plan: String
+}
+
+struct LiveSummary: Decodable {
+    let openCount: Int
+    let totalCount: Int
+}
+struct SourceCheckpointItem: Decodable, Identifiable {
+    let source: String
+    let lastCheckedAt: String
+    let lastSuccessfulFetchAt: String?
+    let lastSuccessfulIngestAt: String?
+    let activeCount: Int
+    let lastError: String?
+
+    var id: String { source }
+    var displayName: String {
+        switch source {
+        case "kariyer_kapisi": "Kariyer Kapısı"
+        case "sbb": "SBB Kamu İlan"
+        case "iskur": "İŞKUR"
+        case "resmi_gazete": "Resmî Gazete"
+        default: source
+        }
+    }
+}
+struct SyncStatusResponse: Decodable {
+    let checkpoints: [SourceCheckpointItem]
+    let liveSummary: LiveSummary?
 }
 
 struct Announcement: Decodable, Identifiable {
@@ -340,6 +473,7 @@ struct Position: Decodable, Identifiable {
 
 struct Match: Decodable {
     let eligible: Bool
+    let matchScore: Int?
     let matchedReasons: [String]
     let missingReasons: [String]
     let unknownReasons: [String]

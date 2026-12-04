@@ -74,7 +74,8 @@ jobs:
         run: |
           set -euo pipefail
           COMMIT_MSG=$(git log -1 --pretty=%s)
-          export COMMIT_MSG
+          RELEASE_NOTES=$(cat ios/RELEASE_NOTES.txt 2>/dev/null || true)
+          export COMMIT_MSG RELEASE_NOTES
           gh release view ios-beta -R "$REPO" >/dev/null 2>&1 || \
             gh release create ios-beta -R "$REPO" \
               --title "Kamu Bildirim Sepeti iOS Beta" \
@@ -97,6 +98,8 @@ jobs:
           ipa_size = int(os.environ["IPA_SIZE"])
           ipa_sha256 = os.environ["IPA_SHA256"]
           commit_msg = os.environ.get("COMMIT_MSG", "").strip()
+          release_notes = os.environ.get("RELEASE_NOTES", "").strip()
+          description_text = release_notes or commit_msg or f"Surum {version} ({build_version})"
           prev_path = os.environ["PREV_JSON"]
           out_path = os.environ["OUT_JSON"]
 
@@ -121,7 +124,7 @@ jobs:
               "version": version,
               "buildVersion": build_version,
               "date": now_iso,
-              "localizedDescription": commit_msg or f"Surum {version} ({build_version})",
+              "localizedDescription": description_text,
               "downloadURL": f"{release_base}/{ipa_name}",
               "size": ipa_size,
               "sha256": ipa_sha256,

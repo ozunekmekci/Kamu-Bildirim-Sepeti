@@ -1,9 +1,14 @@
 import SwiftUI
 
-struct AccountView: View {
+struct SettingsView: View {
     private enum Field { case email, password }
 
     @EnvironmentObject private var account: AccountStore
+    @AppStorage("kbs.appearance") private var appearanceRaw = AppAppearance.system.rawValue
+    @AppStorage("kbs.defaultStatus") private var defaultStatus = FeedFilter.open.rawValue
+    @AppStorage("kbs.defaultSource") private var defaultSource = "hepsi"
+    @AppStorage("kbs.defaultInterviewFree") private var defaultInterviewFree = false
+
     @FocusState private var focusedField: Field?
     @State private var creating = false
     @State private var email = ""
@@ -13,6 +18,14 @@ struct AccountView: View {
     @State private var working = false
     @State private var confirmLogout = false
     @State private var failure: String?
+
+    private let sources: [(String, String)] = [
+        ("hepsi", "Tüm kaynaklar"),
+        ("kariyer_kapisi", "Kariyer Kapısı"),
+        ("sbb", "SBB Kamu İlan"),
+        ("iskur", "İŞKUR"),
+        ("resmi_gazete", "Resmî Gazete")
+    ]
 
     private var canSubmitAuth: Bool {
         !working
@@ -24,7 +37,7 @@ struct AccountView: View {
     var body: some View {
         Form {
             if let user = account.user {
-                Section("Oturum") {
+                Section("Hesap") {
                     HStack(spacing: 14) {
                         Image(systemName: "person.crop.circle.fill")
                             .font(.system(size: 40))
@@ -36,18 +49,13 @@ struct AccountView: View {
                             Text(user.email)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                            Text(user.plan == "premium" ? "Premium plan" : "Ücretsiz plan")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .padding(.vertical, 4)
 
-                    NavigationLink {
-                        ProfileView()
-                    } label: {
-                        Label("Aday profili", systemImage: "person.text.rectangle")
-                    }
-                }
-
-                Section {
                     Button {
                         confirmLogout = true
                     } label: {
@@ -106,19 +114,64 @@ struct AccountView: View {
             if working { ProgressView() }
             if let failure { Text(failure).foregroundStyle(.red) }
 
-            Section("Yasal bilgiler") {
-                Text("Kamu Bildirim Sepeti bağımsız bir platformdur.\n\n" + Portal.bindingNotice)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+            Section("Görünüm") {
+                Picker("Tema", selection: $appearanceRaw) {
+                    ForEach(AppAppearance.allCases, id: \.rawValue) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section {
+                Picker("Başlangıç durumu", selection: $defaultStatus) {
+                    ForEach(FeedFilter.allCases, id: \.self) {
+                        Text($0.title).tag($0.rawValue)
+                    }
+                }
+                Picker("Varsayılan kaynak", selection: $defaultSource) {
+                    ForEach(sources, id: \.0) {
+                        Text($0.1).tag($0.0)
+                    }
+                }
+                Toggle("Varsayılan mülakatsız filtre", isOn: $defaultInterviewFree)
+            } header: {
+                Text("Akış tercihleri")
+            } footer: {
+                Text("Bu tercihler uygulamayı bir sonraki açışınızda başlangıç filtresi olarak uygulanır.")
+            }
+
+            if account.user != nil {
+                Section("Bildirimler") {
+                    NavigationLink {
+                        NotificationPreferencesView()
+                    } label: {
+                        Label("Bildirim tercihleri", systemImage: "bell.badge")
+                    }
+                }
+            }
+
+            Section("Sistem ve yasal") {
+                NavigationLink {
+                    SourceHealthView()
+                } label: {
+                    Label("Kaynak durumu", systemImage: "antenna.radiowaves.left.and.right")
+                }
+
                 Link(destination: Portal.baseURL.appendingPathComponent("gizlilik-politikasi")) {
                     Label("Gizlilik politikası", systemImage: "hand.raised")
                 }
                 Link(destination: Portal.baseURL.appendingPathComponent("kullanim-kosullari")) {
                     Label("Kullanım koşulları", systemImage: "doc.text")
                 }
+                LabeledContent("Sürüm", value: "0.3.0 (3)")
+                    .monospacedDigit()
+                Text("Kamu Bildirim Sepeti bağımsız bir platformdur.\n\n" + Portal.bindingNotice)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Hesap")
+        .navigationTitle("Ayarlar")
         .navigationBarTitleDisplayMode(.large)
         .confirmationDialog("Oturum kapatılsın mı?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Çıkış yap", role: .destructive) { Task { await logout() } }
@@ -163,37 +216,48 @@ struct AccountView: View {
     }
 }
 
-struct ProfileView: View {
+struct NotificationPreferencesView: View {
     @EnvironmentObject private var account: AccountStore
-    @State private var education = ""
-    @State private var scoreType = ""
-    @State private var score = ""
-    @State private var city = ""
+    @State private var prefs = NotificationPreferences(
+        emailEnabled: true,
+        instantNewAnnouncements: false,
+        deadlineRemindersEnabled: true,
+        reminderDaysBefore: 3,
+        onlyMatchingProfile: true
+    )
+    @State private var canInstantAlert = false
     @State private var loading = true
-    @State private var saving = false
     @State private var loaded = false
+    @State private var saving = false
     @State private var saveCount = 0
     @State private var message: String?
 
     var body: some View {
         Form {
-            if loading { ProgressView("Profil yükleniyor") }
-            if loaded {
-                Section("Öğrenim ve puan") {
-                    Picker("Öğrenim düzeyi", selection: $education) {
-                        Text("Seçilmedi").tag("")
-                        Text("Ortaöğretim").tag("ortaogretim")
-                        Text("Ön lisans").tag("onlisans")
-                        Text("Lisans").tag("lisans")
+            if loading && !loaded {
+                ProgressView("Tercihler yükleniyor")
+            } else if loaded {
+                Section("Bildirim kanalları") {
+                    Toggle("E-posta bildirimleri", isOn: $prefs.emailEnabled)
+                    Toggle("Anlık yeni ilan uyarısı", isOn: $prefs.instantNewAnnouncements)
+                        .disabled(!canInstantAlert)
+                    if !canInstantAlert {
+                        Text("Anlık yeni ilan uyarıları Premium planda etkinleşir.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    Picker("Puan türü", selection: $scoreType) {
-                        Text("Seçilmedi").tag("")
-                        ForEach(["P3", "P93", "P94"], id: \.self) { Text($0).tag($0) }
-                    }
-                    TextField("KPSS puanı", text: $score)
-                        .keyboardType(.decimalPad)
-                    TextField("İkamet ili", text: $city)
-                        .textInputAutocapitalization(.words)
+                }
+
+                Section("Hatırlatmalar") {
+                    Toggle("Son başvuru hatırlatması", isOn: $prefs.deadlineRemindersEnabled)
+                    Stepper(
+                        "Kala hatırlat: \(prefs.reminderDaysBefore) gün",
+                        value: $prefs.reminderDaysBefore,
+                        in: 1...30
+                    )
+                    .monospacedDigit()
+                    .disabled(!prefs.deadlineRemindersEnabled)
+                    Toggle("Yalnızca profilime uygunlar", isOn: $prefs.onlyMatchingProfile)
                 }
 
                 Section {
@@ -206,29 +270,26 @@ struct ProfileView: View {
                                 Text("Kaydediliyor")
                             }
                         } else {
-                            Text("Profili kaydet").fontWeight(.semibold)
+                            Text("Tercihleri kaydet").fontWeight(.semibold)
                         }
                     }
                     .disabled(saving)
                 }
-            } else if !loading {
-                Button("Tekrar dene") { Task { await load() } }
+            } else {
+                LoadingFailure(message: message ?? "Tercihler yüklenemedi.") {
+                    Task { await load() }
+                }
             }
 
-            if let message {
-                Text(message).foregroundStyle(.secondary)
-            }
-        }
-        .navigationTitle("Aday profili")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if loaded {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Kaydet") { Task { await save() } }
-                        .disabled(saving)
+            if let message, loaded {
+                Section {
+                    Label(message, systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary, .green)
                 }
             }
         }
+        .navigationTitle("Bildirim tercihleri")
+        .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.success, trigger: saveCount)
         .task { await load() }
     }
@@ -238,38 +299,110 @@ struct ProfileView: View {
         message = nil
         defer { loading = false }
         do {
-            let response = try await account.portal.read(ProfileResponse.self, ["profile"])
-            education = response.profile?.educationLevel ?? ""
-            scoreType = response.profile?.kpssScoreType ?? ""
-            score = response.profile?.kpssScore.map { $0.formatted(.number.grouping(.never)) } ?? ""
-            city = response.profile?.residenceCity ?? ""
+            let res = try await account.portal.read(NotificationPrefsResponse.self, ["notifications", "preferences"])
+            try Task.checkCancellation()
+            prefs = res.preferences
+            canInstantAlert = res.entitlements?.canInstantAlert ?? false
             loaded = true
-        } catch { if !Task.isCancelled { message = Portal.message(for: error) } }
+        } catch {
+            if !Task.isCancelled { message = Portal.message(for: error) }
+        }
     }
 
     private func save() async {
         guard !saving else { return }
-        let rawScore = score.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
-        let value = Double(rawScore)
-        if !rawScore.isEmpty && (value == nil || !(0...100).contains(value ?? -1)) {
-            message = "KPSS puanı 0 ile 100 arasında olmalı."
-            return
-        }
         saving = true
         message = nil
         defer { saving = false }
-        let trimmedCity = city.trimmingCharacters(in: .whitespacesAndNewlines)
-        let input = ProfileInput(
-            educationLevel: education.isEmpty ? nil : education,
-            kpssScoreType: scoreType.isEmpty ? nil : scoreType,
-            kpssScore: value,
-            residenceCity: trimmedCity.isEmpty ? nil : trimmedCity
+        let input = NotificationPrefsInput(
+            emailEnabled: prefs.emailEnabled,
+            instantNewAnnouncements: prefs.instantNewAnnouncements,
+            deadlineRemindersEnabled: prefs.deadlineRemindersEnabled,
+            reminderDaysBefore: prefs.reminderDaysBefore,
+            onlyMatchingProfile: prefs.onlyMatchingProfile
         )
         do {
-            _ = try await account.portal.write(ProfileResponse.self, ["profile"], method: "PUT", body: input)
+            let res = try await account.portal.write(
+                NotificationPrefsResponse.self,
+                ["notifications", "preferences"],
+                method: "PUT",
+                body: input
+            )
+            prefs = res.preferences
             saveCount += 1
-            message = "Profil kaydedildi."
-        } catch { message = Portal.message(for: error) }
+            message = "Bildirim tercihleri kaydedildi."
+        } catch {
+            message = Portal.message(for: error)
+        }
+    }
+}
+
+struct SourceHealthView: View {
+    @EnvironmentObject private var account: AccountStore
+    @State private var status: SyncStatusResponse?
+    @State private var failure: String?
+
+    var body: some View {
+        List {
+            if let summary = status?.liveSummary {
+                Section("Canlı ilan havuzu") {
+                    LabeledContent("Açık ilan", value: summary.openCount.formatted()).monospacedDigit()
+                    LabeledContent("Toplam kayıt", value: summary.totalCount.formatted()).monospacedDigit()
+                }
+            }
+
+            if let checkpoints = status?.checkpoints, !checkpoints.isEmpty {
+                Section("Resmî kaynaklar") {
+                    ForEach(checkpoints) { cp in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(cp.displayName).font(.headline)
+                                Spacer()
+                                Label(
+                                    cp.lastError == nil ? "Sağlıklı" : "Uyarı",
+                                    systemImage: cp.lastError == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                                )
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(cp.lastError == nil ? .green : .orange)
+                            }
+                            Text("Aktif ilan: \(cp.activeCount)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            if let err = cp.lastError, !err.isEmpty {
+                                Text(err)
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Kaynak durumu")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .overlay {
+            if let failure {
+                LoadingFailure(message: failure) { Task { await load() } }
+            } else if status == nil {
+                ProgressView("Kaynak durumu yükleniyor")
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        failure = nil
+        do {
+            let res = try await account.portal.read(SyncStatusResponse.self, ["sync", "status"])
+            try Task.checkCancellation()
+            status = res
+        } catch {
+            if !Task.isCancelled { failure = Portal.message(for: error) }
+        }
     }
 }
 

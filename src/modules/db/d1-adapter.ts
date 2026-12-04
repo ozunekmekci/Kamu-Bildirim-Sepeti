@@ -168,6 +168,138 @@ function safeParseVerifiedSources(raw: unknown): VerifiedSourceRef[] {
   }
 }
 
+function serializePositionForCompare(pos: AnnouncementPosition): string {
+  return JSON.stringify([
+    pos.id,
+    pos.title,
+    pos.unvan ?? null,
+    pos.city,
+    pos.district ?? null,
+    pos.quota ?? null,
+    pos.educationLevel ?? null,
+    pos.kpssScoreType ?? null,
+    pos.minKpssScore ?? null,
+    pos.maxAge ?? null,
+    Boolean(pos.militaryRequired),
+    pos.qualificationCodes ?? [],
+    pos.evaluationMethod ?? null,
+    Boolean(pos.isInterviewFree),
+    pos.requirementsSummary ?? '',
+    pos.criteria ? JSON.stringify(pos.criteria) : null,
+  ]);
+}
+
+function positionsEqual(existing: AnnouncementPosition[], incoming: AnnouncementPosition[]): boolean {
+  if (existing.length !== incoming.length) return false;
+  const a = existing.map(serializePositionForCompare).sort();
+  const b = incoming.map(serializePositionForCompare).sort();
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function hasEffectiveAnnouncementChange(
+  row: Record<string, unknown>,
+  incoming: {
+    externalId: string;
+    source: string;
+    sourceName: string;
+    sourceUrl: string;
+    institution: string;
+    title: string;
+    category: string;
+    city: string;
+    status: string;
+    publishedAt: string;
+    deadlineAt: string;
+    quota: number | null;
+    summary: string;
+    criteriaJson: string;
+    employmentType: string;
+    noticeType: string;
+    examType: string;
+    organizationUnit: string | null;
+    applyUrl: string | null;
+    verifiedSourcesJson: string;
+    enrichmentStatus: EnrichmentStatus;
+    contentHash: string | null;
+    sourceListedOn: string | null;
+    isDemoInt: number;
+    todayDate: string;
+  },
+): boolean {
+  // Partial mock rows in unit tests lack full columns; write conservatively.
+  if (row.source === undefined || row.deadline_at === undefined || row.criteria_json === undefined) {
+    return true;
+  }
+
+  const prevEnriched = row.enrichment_status === 'enriched';
+  const preserveEnriched = prevEnriched && incoming.enrichmentStatus !== 'enriched';
+  const prevDeadline = String(row.deadline_at ?? '');
+  const preserveDeadline =
+    preserveEnriched && (prevDeadline > incoming.deadlineAt || incoming.deadlineAt === incoming.publishedAt);
+
+  const prevCity = String(row.city ?? '');
+  const nextCity =
+    prevCity !== 'TÜRKİYE GENELİ' && incoming.city === 'TÜRKİYE GENELİ' ? prevCity : incoming.city;
+  const nextDeadline = preserveDeadline ? prevDeadline : incoming.deadlineAt;
+  const nextStatus = preserveDeadline
+    ? nextDeadline >= incoming.todayDate
+      ? 'acik'
+      : 'kapali'
+    : incoming.status;
+  const prevQuota = row.quota != null ? Number(row.quota) : null;
+  const nextQuota = preserveEnriched ? (prevQuota ?? incoming.quota) : (incoming.quota ?? prevQuota);
+  const nextSummary = preserveEnriched ? String(row.summary ?? '') : incoming.summary;
+  const nextCriteriaJson = preserveEnriched ? String(row.criteria_json ?? '') : incoming.criteriaJson;
+  const prevExamType = String(row.exam_type ?? '');
+  const nextExamType =
+    preserveEnriched && prevExamType !== 'unspecified' ? prevExamType : incoming.examType;
+  const prevOrgUnit = row.organization_unit != null ? String(row.organization_unit) : null;
+  const nextOrgUnit = preserveEnriched
+    ? (prevOrgUnit ?? incoming.organizationUnit)
+    : (incoming.organizationUnit ?? prevOrgUnit);
+  const prevApplyUrl = row.apply_url != null ? String(row.apply_url) : null;
+  const nextApplyUrl = preserveEnriched
+    ? (prevApplyUrl ?? incoming.applyUrl)
+    : (incoming.applyUrl ?? prevApplyUrl);
+  const nextEnrichment = preserveEnriched ? 'enriched' : incoming.enrichmentStatus;
+  const prevListedOn = row.source_listed_on != null ? String(row.source_listed_on) : null;
+  const nextListedOn = incoming.sourceListedOn ?? prevListedOn;
+  const prevContentHash = row.content_hash != null ? String(row.content_hash) : null;
+  const prevVerifiedJson =
+    row.verified_sources_json != null ? String(row.verified_sources_json) : '[]';
+  const prevIsDemoInt = row.is_demo != null ? (Boolean(Number(row.is_demo)) ? 1 : 0) : 0;
+
+  return !(
+    String(row.external_id ?? '') === incoming.externalId &&
+    String(row.source ?? '') === incoming.source &&
+    String(row.source_name ?? '') === incoming.sourceName &&
+    String(row.source_url ?? '') === incoming.sourceUrl &&
+    String(row.institution ?? '') === incoming.institution &&
+    String(row.title ?? '') === incoming.title &&
+    String(row.category ?? '') === incoming.category &&
+    prevCity === nextCity &&
+    String(row.status ?? '') === nextStatus &&
+    String(row.published_at ?? '') === incoming.publishedAt &&
+    prevDeadline === nextDeadline &&
+    prevQuota === nextQuota &&
+    String(row.summary ?? '') === nextSummary &&
+    String(row.criteria_json ?? '') === nextCriteriaJson &&
+    String(row.employment_type ?? '') === incoming.employmentType &&
+    String(row.notice_type ?? '') === incoming.noticeType &&
+    prevExamType === nextExamType &&
+    prevOrgUnit === nextOrgUnit &&
+    prevApplyUrl === nextApplyUrl &&
+    prevVerifiedJson === incoming.verifiedSourcesJson &&
+    String(row.enrichment_status ?? 'pending') === nextEnrichment &&
+    prevContentHash === incoming.contentHash &&
+    prevListedOn === nextListedOn &&
+    prevIsDemoInt === incoming.isDemoInt
+  );
+}
+
 function safeParseSavedSearchFilters(raw: unknown): SavedSearchFilters {
   if (typeof raw !== 'string' || !raw) return {};
   try {
@@ -877,14 +1009,28 @@ export class D1Adapter implements DatabaseAdapter {
     }
 
     const existingRowsRes = await this.db
-      .prepare('SELECT id, external_id, verified_sources_json FROM announcements')
+      .prepare(
+        `SELECT id, external_id, source, source_name, source_url, institution,
+          title, category, city, status, published_at, deadline_at,
+          quota, summary, criteria_json, employment_type, notice_type, exam_type,
+          organization_unit, apply_url, verified_sources_json, enrichment_status,
+          content_hash, source_listed_on, is_demo
+        FROM announcements`,
+      )
       .all<Record<string, unknown>>();
-    const byId = new Map<string, { id: string; verifiedSources: VerifiedSourceRef[] }>();
-    const byExt = new Map<string, { id: string; verifiedSources: VerifiedSourceRef[] }>();
+    const byId = new Map<
+      string,
+      { id: string; verifiedSources: VerifiedSourceRef[]; row: Record<string, unknown> }
+    >();
+    const byExt = new Map<
+      string,
+      { id: string; verifiedSources: VerifiedSourceRef[]; row: Record<string, unknown> }
+    >();
     for (const row of existingRowsRes.results ?? []) {
       const entry = {
         id: String(row.id),
         verifiedSources: safeParseVerifiedSources(row.verified_sources_json),
+        row,
       };
       byId.set(entry.id, entry);
       if (row.external_id != null) {
@@ -892,9 +1038,18 @@ export class D1Adapter implements DatabaseAdapter {
       }
     }
 
+    const existingPositionsMap = options?.persistPositions
+      ? await this.listPositionsForAnnouncements(
+          items
+            .filter((item) => item.positions)
+            .map((item) => (byId.get(item.id) ?? byExt.get(item.externalId))?.id ?? item.id),
+        )
+      : {};
+
     let inserted = 0;
     let updated = 0;
     const now = new Date().toISOString();
+    const todayDate = now.slice(0, 10);
     const stmts: D1PreparedStatementLike[] = [];
 
     for (const item of items) {
@@ -920,129 +1075,178 @@ export class D1Adapter implements DatabaseAdapter {
       const mergedSources = mergeVerifiedSources(existing?.verifiedSources, item.verifiedSources);
       const verifiedSourcesJson = JSON.stringify(mergedSources);
       const isDemoInt = isDemoAnnouncement(item) ? 1 : 0;
+      const incomingStatus = item.status === 'yaklasan' ? 'acik' : item.status;
+      const criteriaJson = JSON.stringify(item.criteria);
+      const organizationUnit = item.organizationUnit ?? null;
+      const applyUrl = item.applyUrl ?? null;
+      const contentHash = item.contentHash ?? null;
+      const sourceListedOn = item.sourceListedOn ?? null;
 
-      stmts.push(
-        this.db
-          .prepare(
-            `INSERT INTO announcements (
-              id, external_id, source, source_name, source_url, institution,
-              title, category, city, status, published_at, deadline_at,
-              quota, summary, criteria_json, created_at, updated_at,
-              employment_type, notice_type, exam_type, organization_unit,
-              apply_url, verified_sources_json, enrichment_status,
-              content_hash, last_seen_at, is_demo, source_listed_on
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-              source = excluded.source,
-              source_name = excluded.source_name,
-              source_url = excluded.source_url,
-              institution = excluded.institution,
-              title = excluded.title,
-              category = excluded.category,
-              city = CASE
-                WHEN announcements.city != 'TÜRKİYE GENELİ' AND excluded.city = 'TÜRKİYE GENELİ'
-                THEN announcements.city
-                ELSE excluded.city
-              END,
-              status = CASE
-                WHEN announcements.enrichment_status = 'enriched'
-                  AND excluded.enrichment_status != 'enriched'
-                  AND (announcements.deadline_at > excluded.deadline_at OR excluded.deadline_at = excluded.published_at)
-                THEN CASE
-                  WHEN announcements.deadline_at >= substr(excluded.updated_at, 1, 10) THEN 'acik'
-                  ELSE 'kapali'
-                END
-                ELSE excluded.status
-              END,
-              published_at = excluded.published_at,
-              deadline_at = CASE
-                WHEN announcements.enrichment_status = 'enriched'
-                  AND excluded.enrichment_status != 'enriched'
-                  AND (announcements.deadline_at > excluded.deadline_at OR excluded.deadline_at = excluded.published_at)
-                THEN announcements.deadline_at
-                ELSE excluded.deadline_at
-              END,
-              quota = CASE
-                WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
-                THEN COALESCE(announcements.quota, excluded.quota)
-                ELSE COALESCE(excluded.quota, announcements.quota)
-              END,
-              summary = CASE
-                WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
-                THEN announcements.summary
-                ELSE excluded.summary
-              END,
-              criteria_json = CASE
-                WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
-                THEN announcements.criteria_json
-                ELSE excluded.criteria_json
-              END,
-              updated_at = excluded.updated_at,
-              employment_type = excluded.employment_type,
-              notice_type = excluded.notice_type,
-              exam_type = CASE
-                WHEN announcements.enrichment_status = 'enriched'
-                  AND excluded.enrichment_status != 'enriched'
-                  AND announcements.exam_type != 'unspecified'
-                THEN announcements.exam_type
-                ELSE excluded.exam_type
-              END,
-              organization_unit = CASE
-                WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
-                THEN COALESCE(announcements.organization_unit, excluded.organization_unit)
-                ELSE COALESCE(excluded.organization_unit, announcements.organization_unit)
-              END,
-              apply_url = CASE
-                WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
-                THEN COALESCE(announcements.apply_url, excluded.apply_url)
-                ELSE COALESCE(excluded.apply_url, announcements.apply_url)
-              END,
-              verified_sources_json = excluded.verified_sources_json,
-              enrichment_status = CASE
-                WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
-                THEN 'enriched'
-                ELSE excluded.enrichment_status
-              END,
-              content_hash = excluded.content_hash,
-              last_seen_at = MAX(COALESCE(announcements.last_seen_at, ''), excluded.last_seen_at),
-              source_listed_on = COALESCE(excluded.source_listed_on, announcements.source_listed_on),
-              is_demo = excluded.is_demo`,
-          )
-          .bind(
-            targetId,
-            item.externalId,
-            item.source,
-            item.sourceName,
-            item.sourceUrl,
-            item.institution,
-            item.title,
-            item.category,
-            item.city,
-            item.status === 'yaklasan' ? 'acik' : item.status,
-            item.publishedAt,
-            item.deadlineAt,
-            item.quota,
-            item.summary,
-            JSON.stringify(item.criteria),
-            now,
-            now,
-            employmentType,
-            noticeType,
-            examType,
-            item.organizationUnit ?? null,
-            item.applyUrl ?? null,
-            verifiedSourcesJson,
-            incomingEnrichment,
-            item.contentHash ?? null,
-            item.lastSeenAt ?? now,
-            isDemoInt,
-            item.sourceListedOn ?? null,
-          ),
+      const needsAnnouncementWrite =
+        !existing ||
+        hasEffectiveAnnouncementChange(existing.row, {
+          externalId: item.externalId,
+          source: item.source,
+          sourceName: item.sourceName,
+          sourceUrl: item.sourceUrl,
+          institution: item.institution,
+          title: item.title,
+          category: item.category,
+          city: item.city,
+          status: incomingStatus,
+          publishedAt: item.publishedAt,
+          deadlineAt: item.deadlineAt,
+          quota: item.quota,
+          summary: item.summary,
+          criteriaJson,
+          employmentType,
+          noticeType,
+          examType,
+          organizationUnit,
+          applyUrl,
+          verifiedSourcesJson,
+          enrichmentStatus: incomingEnrichment,
+          contentHash,
+          sourceListedOn,
+          isDemoInt,
+          todayDate,
+        });
+
+      const needsPositionsWrite = Boolean(
+        options?.persistPositions &&
+          item.positions &&
+          (!existing || !positionsEqual(existingPositionsMap[targetId] ?? [], item.positions)),
       );
-      if (options?.persistPositions && item.positions) {
-        const parent = stmts.pop()!;
+
+      if (!needsAnnouncementWrite && !needsPositionsWrite) {
+        continue;
+      }
+
+      const parentStmt = needsAnnouncementWrite
+        ? this.db
+            .prepare(
+              `INSERT INTO announcements (
+                id, external_id, source, source_name, source_url, institution,
+                title, category, city, status, published_at, deadline_at,
+                quota, summary, criteria_json, created_at, updated_at,
+                employment_type, notice_type, exam_type, organization_unit,
+                apply_url, verified_sources_json, enrichment_status,
+                content_hash, last_seen_at, is_demo, source_listed_on
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                source = excluded.source,
+                source_name = excluded.source_name,
+                source_url = excluded.source_url,
+                institution = excluded.institution,
+                title = excluded.title,
+                category = excluded.category,
+                city = CASE
+                  WHEN announcements.city != 'TÜRKİYE GENELİ' AND excluded.city = 'TÜRKİYE GENELİ'
+                  THEN announcements.city
+                  ELSE excluded.city
+                END,
+                status = CASE
+                  WHEN announcements.enrichment_status = 'enriched'
+                    AND excluded.enrichment_status != 'enriched'
+                    AND (announcements.deadline_at > excluded.deadline_at OR excluded.deadline_at = excluded.published_at)
+                  THEN CASE
+                    WHEN announcements.deadline_at >= substr(excluded.updated_at, 1, 10) THEN 'acik'
+                    ELSE 'kapali'
+                  END
+                  ELSE excluded.status
+                END,
+                published_at = excluded.published_at,
+                deadline_at = CASE
+                  WHEN announcements.enrichment_status = 'enriched'
+                    AND excluded.enrichment_status != 'enriched'
+                    AND (announcements.deadline_at > excluded.deadline_at OR excluded.deadline_at = excluded.published_at)
+                  THEN announcements.deadline_at
+                  ELSE excluded.deadline_at
+                END,
+                quota = CASE
+                  WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
+                  THEN COALESCE(announcements.quota, excluded.quota)
+                  ELSE COALESCE(excluded.quota, announcements.quota)
+                END,
+                summary = CASE
+                  WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
+                  THEN announcements.summary
+                  ELSE excluded.summary
+                END,
+                criteria_json = CASE
+                  WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
+                  THEN announcements.criteria_json
+                  ELSE excluded.criteria_json
+                END,
+                updated_at = excluded.updated_at,
+                employment_type = excluded.employment_type,
+                notice_type = excluded.notice_type,
+                exam_type = CASE
+                  WHEN announcements.enrichment_status = 'enriched'
+                    AND excluded.enrichment_status != 'enriched'
+                    AND announcements.exam_type != 'unspecified'
+                  THEN announcements.exam_type
+                  ELSE excluded.exam_type
+                END,
+                organization_unit = CASE
+                  WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
+                  THEN COALESCE(announcements.organization_unit, excluded.organization_unit)
+                  ELSE COALESCE(excluded.organization_unit, announcements.organization_unit)
+                END,
+                apply_url = CASE
+                  WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
+                  THEN COALESCE(announcements.apply_url, excluded.apply_url)
+                  ELSE COALESCE(excluded.apply_url, announcements.apply_url)
+                END,
+                verified_sources_json = excluded.verified_sources_json,
+                enrichment_status = CASE
+                  WHEN announcements.enrichment_status = 'enriched' AND excluded.enrichment_status != 'enriched'
+                  THEN 'enriched'
+                  ELSE excluded.enrichment_status
+                END,
+                content_hash = excluded.content_hash,
+                last_seen_at = MAX(COALESCE(announcements.last_seen_at, ''), excluded.last_seen_at),
+                source_listed_on = COALESCE(excluded.source_listed_on, announcements.source_listed_on),
+                is_demo = excluded.is_demo`,
+            )
+            .bind(
+              targetId,
+              item.externalId,
+              item.source,
+              item.sourceName,
+              item.sourceUrl,
+              item.institution,
+              item.title,
+              item.category,
+              item.city,
+              incomingStatus,
+              item.publishedAt,
+              item.deadlineAt,
+              item.quota,
+              item.summary,
+              criteriaJson,
+              now,
+              now,
+              employmentType,
+              noticeType,
+              examType,
+              organizationUnit,
+              applyUrl,
+              verifiedSourcesJson,
+              incomingEnrichment,
+              contentHash,
+              item.lastSeenAt ?? now,
+              isDemoInt,
+              sourceListedOn,
+            )
+        : null;
+
+      if (needsPositionsWrite && item.positions) {
         await this.runBatched(stmts.splice(0));
-        await this.db.batch([parent, ...this.positionStatements(targetId, item.positions)]);
+        const posStmts = this.positionStatements(targetId, item.positions);
+        await this.db.batch(parentStmt ? [parentStmt, ...posStmts] : posStmts);
+      } else if (parentStmt) {
+        stmts.push(parentStmt);
       }
     }
 
