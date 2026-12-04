@@ -16,6 +16,9 @@
 - Canlı Worker `e2d6ad27-52c1-4f07-b696-38df9337c05b` ve D1 `0006` ile 18:59 TSİ'deki ilk öncelikli aktarım 157 tekil kaydın 56'sını ekledi. SBB için çekimden D1 aktarım sonuna 3,43 sn, Kariyer Kapısı için 3,38 sn ölçüldü. 19:00 zamanlanmış turu iki kaynak için de başarılı oldu ve 2,44 sn ile 2,39 sn ölçüldü. Daha önce eksik olan Batman Üniversitesi ilanı canlı sitede doğrulandı.
 - Kariyer Kapısı'nda bir ilanın doğrulanmış alt kadroları bağımsız değerlendirilir. Unvan tercihi, açıklayıcı kadro başlığı ve kadro adından aranır. Kontrol edilemeyen alt kadro, aynı ilandaki başka bir doğrulanmış kadroyu engellemez.
 
+- İkinci zamanlanmış tur 19:05:15 TSİ'de başarıyla tamamlandı. İki tam çekim arasındaki süre kaynak başına 299,7 saniye. Son çekimden D1 aktarımına Kariyer Kapısı 1,471 saniye, SBB 1,515 saniye. Son Worker sürümü `718dd39d-06bb-480d-88d7-6cb11686619f`, uygulama revizyonu `06c52cb`. Çalıştırıcı açık ve çevrimiçi bir makineye bağımlı. Kesin yayın saati gözlemlenmedi.
+- SQLite üzerinde D1 teslim kilidi 12 eşzamanlı istemle, hata sonrası tekrar, teslim sonrası tekilleştirme ve kullanıcı silme kaskadıyla doğrulandı. Canlı kullanıcı cihazı teslimi bu doğrulamanın dışında.
+
 ## Aday Takip Akışı ve Kaynak Ölçümleri
 
 - [Yol haritası](ROADMAP.md#adayın-takip-akışı), adayın profilinden kadro bazında gerekçeli eşleşmeye ve tekrar denenebilir Web Push teslimine giden aşamaları tanımlıyor.
