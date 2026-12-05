@@ -7,7 +7,8 @@
 ## iOS Başvuru Takibi
 
 - `0.4.0 (5)` ilk paketinde kayıtlı ilanlar geçerli son başvuru tarihine göre sıralanır. Bugün ve sonraki yedi gün içindeki son tarihler üst grupta görünür. İlan detayındaki Takvime ekle düğmesi, son başvuru günü için düzenlenebilir tam gün etkinliği açar.
-- 429 test, lint, TypeScript, Next.js ve Worker derlemesi ile Chromium denetimi geçti. macOS cihaz paketi ve SideStore yayını sırada.
+- 429 test, lint, TypeScript, Next.js ve Worker derlemesi ile Chromium denetimi geçti. Swift tarih kontrolleri İstanbul, Los Angeles ve Auckland saat dilimlerinde geçti.
+- macOS arm64 derleme ve SideStore yayını tamamlandı. İndirilen IPA, SideStore kaynağındaki sürüm, build, boyut ve SHA-256 ile eşleşti. Takvim düzenleyicisinin fiziksel iPhone kontrolü bekliyor. [Yayın kaydı](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47513132036)
 - Zamanlanmış uzak aktarımda SBB HTTP 403 döndü. Kariyer Kapısı API isteği RSS'e düştü. [GitHub Actions kaydı](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47499542654)
 
 ## Canlı Worker Onarımı
