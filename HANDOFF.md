@@ -1,10 +1,10 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
 - **Updated:** 2026-12-05 14:41 +03:00
-- **Status:** READY (Worker ve iOS yayinda, yeni kaynaklarin ilk Cron aktarimi dogrulandi)
+- **Status:** WIP (aday takibi ve Android paketi geliştiriliyor)
 - **Branch / Checkpoint:** `main` ve `codex/kaynaklar-ve-aday-takibi` icin uygulama revizyonu `cf44399`. Bu kayit sonraki belge commit'idir.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker surumu `bbeeb8ca-7dc3-4094-b62c-909232fe765e`, Cron `*/5 * * * *`.
-- **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0007`).
+- **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0008`).
 - **Verified Commands:**
   - `npx vitest run --no-file-parallelism`: 43 dosya, 434 test gecti. Lint, TypeScript, Next.js (54 rota), Worker derlemesi ve Chromium denetimi gecti.
   - Canli ve onizleme API: 401, kayitli olmayan ilan 404, kaydet, `preparing`, `applied`, `saved` oku/yaz, kaydi kaldir ve gecici test hesabini sil akislari gecti.
@@ -20,6 +20,8 @@
   - GitHub Actions `iOS kisisel test paketi` ([Run 47498455275](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47498455275), `macos-26`, commit `9bdebde`): `success`, `sidestore-source.json` `v0.3.1 (4)` yayinda, SHA-256 `9625c480bffef38848f30525dfa0023e7bfdb80095f8afecd14f9d5b522a9f0a`.
 
 ## Current Goal
+
+Kullanıcı kaynak sağlığı, ilan değişiklikleri, kadro kanıtı, başvuru hazırlığı, çoklu profil ve Android paketini onayladı. Başlangıç `bd7ece7`, temiz dal. 434 test ve lint geçti. [Uygulama planı](docs/ROADMAP.md#aday-takibi-ve-android-uygulama-planı)
 
 Kullanici SideStore uzerinden kablosuz guncellemeyi onceki surumde dogruladi. Ilk iOS basvuru takibi paketi yayinda. Simdiki kapsam basvuru durumu, ilan.gov.tr ve Yerel Yonetimler kaynaklari, tekilleme ve mevcut kisisel bildirim hattinin dogrulanmasi. [Mobil Yayin plani](docs/ROADMAP.md#mobil-yayın)
 
@@ -46,6 +48,8 @@ Kullanici SideStore uzerinden kablosuz guncellemeyi onceki surumde dogruladi. Il
 - `gh` CLI varsayilan deposu SSH remote icin `-R ozunekmekci/Kamu-Bildirim-Sepeti` bayragi gerektirir.
 
 ## Next Atomic Steps
+
+Aktif adım: üretim Worker ve iOS yayınını doğrula. D1 0008 üretime uygulandı. Yerel D1 HTTP provasında tarih ve iptal tekrarları, belge işaretlerinin hesap izolasyonu, Premium ve ayrı profil eşleşmesi geçti. Chromium taraması ve Android APK/AAB derlemesi geçti. [Bağımsız GitHub aktarımı](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47542817952) SBB 403 ve Kariyer Kapısı RSS ile sonuçlandı. Fiziksel telefon ve Play imzası açık.
 
 1. Fiziksel iPhone uzerinde `0.4.1 (6)` basvuru durumu ve takvim akislarini dogrula. Kisisel Web Push'ta uygun kadro, il ve unvan tercihlerine gore gercek cihaz teslimini test et.
 2. Yerel Yonetimler ek belgesinin HTTPS zinciri duzeldikten sonra resmi son tarih alimini dogrula. SBB ve Kariyer Kapisi tam taramasinin bilgisayardan bagimsizligi acik.

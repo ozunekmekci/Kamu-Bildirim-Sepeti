@@ -18,11 +18,22 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 - [ ] Kesintisiz kaynak erişimi olan sürekli çalışır sunucu ve uzun dönem kapsama ölçümü
 - [ ] Çok kadrolu PDF tabloları, doğrulanamayan özel şartlar ve güvenilir kaynaklar arası iptal bağlantıları
 
+## Aday Takibi ve Android Uygulama Planı
+
+- [x] Son tam aktarımın yaşını kaynak bazında raporla ve 429 sonrasında daha uzun bekle.
+- [ ] SBB ve Kariyer Kapısı tam aktarımını bilgisayardan bağımsız yürüt. Fiziksel telefonlarda kayıt, takvim, Web Push ve ilana dönüşü doğrula.
+- [x] Kaydedilen ilanların doğrulanmış tarih, şart, iptal ve başvuru sonrası duyurularını kalıcı olay olarak kaydet. Değişiklik bildirimlerini aynı cihazda tekilleştir.
+- [x] Kadro şartlarını olumlu, eksik ve inceleme gerektiren gerekçeleriyle ve varsa çıkarıldığı resmî metinle göster.
+- [x] Başvuru hazırlığında kişisel belge işaretlerini hesaba kaydet. Resmî olarak ilişkilendirilebilen duyuruları başvuruda göster.
+- [x] Mevcut ana profil ve iki adlandırılmış Premium profil için Web/iOS düzenleme, ayrı eşleşme ve profil adını taşıyan bildirimler.
+- [x] Android TWA test APK'sini ve sürüm AAB'sini derle.
+- [ ] Google Play imzalama sertifikasıyla alan adı bağını kur. Play test kanalındaki Android akışını gerçek cihazda doğrula.
+
 ## Mobil Yayın
 
 - [x] iOS'ta kayıtlı ilanları son başvuru tarihine göre sırala, yaklaşan son tarihleri öne al ve ilan detayından iPhone takvimine etkinlik ekleme akışı sun.
 - [x] Kayıtlı ilanlarda adayın `Hazırlanıyorum` ve `Başvurdum` durumlarını hesaba kaydet.
-- [ ] Kaydedilen ilanlarda resmî tarih ve şart değişikliklerini göster. Kadro bazında eşleşen, karşılanmayan ve doğrulanamayan şartları iOS'ta ayrı ayrı görünür kıl.
+- [x] Kaydedilen ilanlarda resmî tarih ve şart değişikliklerini göster. Kadro bazında eşleşen, karşılanmayan ve doğrulanamayan şartları iOS'ta ayrı ayrı görünür kıl.
 - [ ] Kaynak aktarımının geliştirici bilgisayarı kapalıyken de sürdüğünü doğrula. Kurulu Android ve iPhone web uygulamalarında izin ver, uygulamayı arka plana al, gerçek bir aday bildiriminin bir kez geldiğini ve doğru ilanı açtığını kontrol et. Profil, kayıtlı ilan ve hesap silme akışlarını test hesabıyla dene.
 - [ ] Android'de mevcut web uygulamasını Trusted Web Activity ile paketle. Play App Signing sertifikasının SHA-256 parmak izini siteye `/.well-known/assetlinks.json` üzerinden bağla. Play'den kurulan sürümde tam ekran açılışı, haricî resmî kaynak bağlantısını ve bildirimden ilana dönüşü dene. [Android TWA kılavuzu](https://developer.chrome.com/docs/android/trusted-web-activity/quick-start).
 - [ ] Play Console için Veri Güvenliği beyanını ve herkese açık `/gizlilik-politikasi#hesap-silme` bağlantısını doğrula. Mağaza açıklamasında dört resmî kaynağı bağlantılarıyla göster ve uygulamanın bağımsız olduğunu belirt. Geliştirici hesabına uygulanan test şartını Play Console'da doğrula. [Kamu bilgisi politikası](https://support.google.com/googleplay/android-developer/answer/9514050), [hesap silme politikası](https://support.google.com/googleplay/android-developer/answer/13327111), [kişisel hesaplar için test şartı](https://support.google.com/googleplay/android-developer/answer/14151465).
@@ -32,7 +43,7 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 
 - [ ] **Şifre sıfırlama (Web + iOS):** Giriş ekranından tek dokunuşla parola sıfırlama talebi ve kod/bağlantı ile yeni parola belirleme akışı (mevcut `/api/auth/forgot-password` ve `/api/auth/reset-password` uçlarının iOS arayüzü ve canlı e-posta gönderimi ile tamamlanması).
 - [ ] **E-posta onayı (Web + iOS):** Kayıt sonrası ve Ayarlar üzerinden doğrulama kodu/bağlantısı gönderme, doğrulama durum rozeti ve tekrar gönderme akışı (mevcut `/api/auth/verify-email` ve `/api/auth/resend-verification` uçlarının iOS arayüzü ve canlı e-posta gönderimi ile tamamlanması).
-- [ ] **Premium'a özel 2. ve 3. profil + profil adlandırması (Web + iOS + D1):** Premium hesapların en fazla 3 aday profili oluşturabilmesi, karışıklığı önlemek için her profile özel ad verilebilmesi (ör. "Kendi Profilim - P3", "Eşimin Profili - P93") ve profil bazlı uygun ilan eşleşmesi ile bildirim takibi.
+- [x] **Premium'a özel 2. ve 3. profil + profil adlandırması (Web + iOS + D1):** Premium hesapların en fazla 3 aday profili oluşturabilmesi, karışıklığı önlemek için her profile özel ad verilebilmesi (ör. "Kendi Profilim - P3", "Eşimin Profili - P93") ve profil bazlı uygun ilan eşleşmesi ile bildirim takibi.
 
 ## Faz 1: Çekirdek SaaS MVP (Mevcut Hedef)
 - Tekil ilan veri modeli ve 3 resmî kaynak (`Kariyer Kapısı`, `İŞKUR`, `Resmî Gazete`) HTML ayrıştırıcıları + 24 gerçekçi başlangıç ilanı

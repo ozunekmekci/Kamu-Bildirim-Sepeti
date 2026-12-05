@@ -351,12 +351,8 @@ function validateWatchPreferences(input: WatchPreferences): WatchPreferences {
   };
 }
 
-export async function updateUserProfile(
-  db: DatabaseAdapter,
-  userId: string,
-  input: ProfileUpdateInput,
-): Promise<{ user: User | null; profile: UserProfile }> {
-  const current = await getUserProfile(db, userId);
+export function buildUpdatedProfile(current: UserProfile, input: ProfileUpdateInput): UserProfile {
+  const userId = current.userId;
   const now = new Date().toISOString();
 
   if (
@@ -405,30 +401,7 @@ export async function updateUserProfile(
     ? current.watchPreferences
     : validateWatchPreferences(input.watchPreferences);
 
-  let updatedUser: User | null = null;
-  if (input.fullName !== undefined || input.phone !== undefined) {
-    const rawUser = await db.updateUserAccount(userId, {
-      fullName:
-        input.fullName === undefined
-          ? undefined
-          : input.fullName && input.fullName.trim()
-            ? input.fullName.trim()
-            : null,
-      phone:
-        input.phone === undefined
-          ? undefined
-          : input.phone && input.phone.trim()
-            ? input.phone.trim()
-            : null,
-      now,
-    });
-    updatedUser = rawUser ? sanitizeUser(rawUser) : null;
-  } else {
-    const rawUser = await db.findUserById(userId);
-    updatedUser = rawUser ? sanitizeUser(rawUser) : null;
-  }
-
-  const nextProfile: UserProfile = {
+  return {
     userId,
     educationLevel:
       input.educationLevel !== undefined ? input.educationLevel : current.educationLevel,
@@ -460,6 +433,38 @@ export async function updateUserProfile(
     ...(watchPreferences ? { watchPreferences } : {}),
     updatedAt: now,
   };
+}
+
+export async function updateUserProfile(
+  db: DatabaseAdapter,
+  userId: string,
+  input: ProfileUpdateInput,
+): Promise<{ user: User | null; profile: UserProfile }> {
+  const nextProfile = buildUpdatedProfile(await getUserProfile(db, userId), input);
+  const now = nextProfile.updatedAt;
+
+  let updatedUser: User | null = null;
+  if (input.fullName !== undefined || input.phone !== undefined) {
+    const rawUser = await db.updateUserAccount(userId, {
+      fullName:
+        input.fullName === undefined
+          ? undefined
+          : input.fullName && input.fullName.trim()
+            ? input.fullName.trim()
+            : null,
+      phone:
+        input.phone === undefined
+          ? undefined
+          : input.phone && input.phone.trim()
+            ? input.phone.trim()
+            : null,
+      now,
+    });
+    updatedUser = rawUser ? sanitizeUser(rawUser) : null;
+  } else {
+    const rawUser = await db.findUserById(userId);
+    updatedUser = rawUser ? sanitizeUser(rawUser) : null;
+  }
 
   const savedProfile = await db.upsertProfile(nextProfile);
   return { user: updatedUser, profile: savedProfile };

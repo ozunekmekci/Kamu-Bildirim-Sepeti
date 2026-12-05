@@ -158,7 +158,7 @@ export async function fetchPdfBuffer(
 }
 
 function normalizeExtractedText(raw: string): string {
-  return raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  return raw.replace(/\r\n?/g, '\n').replace(/^[ \t\n]+|[ \t\n]+$/g, '');
 }
 
 function isBinaryMissingError(err: unknown): boolean {
@@ -275,12 +275,10 @@ export async function extractTextFromPdfBuffer(
         const pageTexts: string[] = [];
         for (const fileName of pngFiles) {
           const ocrText = await runTesseractOnPng(path.join(tmpDir, fileName), timeoutMs);
-          if (ocrText) {
-            pageTexts.push(ocrText);
-          }
+          pageTexts.push(ocrText ?? '');
         }
 
-        const combinedOcr = normalizeExtractedText(pageTexts.join('\n\n'));
+        const combinedOcr = normalizeExtractedText(pageTexts.join('\f'));
         if (combinedOcr.length > 0) {
           return { text: combinedOcr, method: 'ocr' };
         }

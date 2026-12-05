@@ -1,0 +1,26 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+android {
+    namespace 'com.ozunekmekci.kamubildirimsepeti'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.ozunekmekci.kamubildirimsepeti'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.test'
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+}

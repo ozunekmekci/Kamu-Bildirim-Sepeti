@@ -1,4 +1,3 @@
-Yenilikler (v0.4.1)
-- Kayıtlı ilanları Hazırlanıyorum veya Başvurdum olarak işaretleyebilirsiniz. Seçiminiz hesabınızda saklanır.
-- Çok kadrolu ilanlarda profilinize uyan kadroları, karşılanmayan ve doğrulanamayan şartları kadro satırında görebilirsiniz.
-- İlan.gov.tr ve Yerel Yönetimler kaynak filtreleri eklendi.
+Kaydedilen ilanlarda tarih değişikliği, resmî düzeltme, iptal ve başvuru sonrası duyurular.
+Belge hazırlığı ve kadro şartlarının resmî metinden alıntıları.
+Premium hesaplar için adlandırılmış ek aday profilleri ve ayrı eşleşmeler.

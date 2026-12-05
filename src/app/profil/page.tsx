@@ -11,6 +11,8 @@ import type { EducationLevel, KpssScoreType } from '@/modules/db/types';
 import { compareProfileScenarios, type ProfileScenarioComparison } from '@/modules/analytics';
 import type { MatchingProfileInput } from '@/modules/matching';
 
+import type { CandidateSlot, NamedCandidateProfile } from '@/modules/db/types';
+
 const DRIVER_LICENSE_OPTIONS = ['B', 'A2', 'A', 'C', 'D', 'E'];
 const SCENARIO_LICENSE_OPTIONS = ['B', 'D', 'E'];
 const COMMON_CERTIFICATES = ['6225', 'YDS-A', 'YDS-B', 'YDS-C', 'YDS-D'];
@@ -21,6 +23,11 @@ export default function ProfilPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [profiles, setProfiles] = useState<NamedCandidateProfile[]>([]);
+  const [canAddProfiles, setCanAddProfiles] = useState(false);
+  const [slot, setSlot] = useState<1 | CandidateSlot>(1);
+  const [candidateName, setCandidateName] = useState('');
+  const [candidateAlerts, setCandidateAlerts] = useState(true);
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -64,29 +71,27 @@ export default function ProfilPage() {
     }) => {
       setFullName(data.user?.fullName ?? '');
       setPhone(data.user?.phone ?? '');
-      const p = data.profile;
-      if (p) {
-        setEducationLevel(p.educationLevel ?? '');
-        setDepartmentId(p.departmentId ?? '');
-        setKpssScoreType(p.kpssScoreType ?? '');
-        setKpssScore(p.kpssScore !== null && p.kpssScore !== undefined ? String(p.kpssScore) : '');
-        setResidenceCity(p.residenceCity ?? '');
-        setMilitaryStatus(p.militaryStatus ?? '');
-        setDriverLicenses(p.driverLicenses ?? []);
-        const knownCerts = (p.certificates ?? []).filter((c) => COMMON_CERTIFICATES.includes(c));
-        const extraCerts = (p.certificates ?? []).filter((c) => !COMMON_CERTIFICATES.includes(c));
-        setCertificates(knownCerts);
-        setCustomCertificates(extraCerts.join(', '));
-        setQualificationCodesText((p.qualificationCodes ?? []).join(', '));
-        const watch = p.watchPreferences ?? EMPTY_WATCH_PREFERENCES;
-        setWatchTitles(watch.titles.join(', '));
-        setWatchInstitutions(watch.institutions.join(', '));
-        setWatchCities(watch.cities);
-        setWatchRegions(watch.regions);
-        setScenarioScore(p.kpssScore !== null && p.kpssScore !== undefined ? String(p.kpssScore) : '');
-        setScenarioCity(p.residenceCity ?? '');
-        setScenarioLicenses(p.driverLicenses ?? []);
-      }
+      const p = data.profile ?? {};
+      setEducationLevel(p.educationLevel ?? '');
+      setDepartmentId(p.departmentId ?? '');
+      setKpssScoreType(p.kpssScoreType ?? '');
+      setKpssScore(p.kpssScore !== null && p.kpssScore !== undefined ? String(p.kpssScore) : '');
+      setResidenceCity(p.residenceCity ?? '');
+      setMilitaryStatus(p.militaryStatus ?? '');
+      setDriverLicenses(p.driverLicenses ?? []);
+      const knownCerts = (p.certificates ?? []).filter((c) => COMMON_CERTIFICATES.includes(c));
+      const extraCerts = (p.certificates ?? []).filter((c) => !COMMON_CERTIFICATES.includes(c));
+      setCertificates(knownCerts);
+      setCustomCertificates(extraCerts.join(', '));
+      setQualificationCodesText((p.qualificationCodes ?? []).join(', '));
+      const watch = p.watchPreferences ?? EMPTY_WATCH_PREFERENCES;
+      setWatchTitles(watch.titles.join(', '));
+      setWatchInstitutions(watch.institutions.join(', '));
+      setWatchCities(watch.cities);
+      setWatchRegions(watch.regions);
+      setScenarioScore(p.kpssScore !== null && p.kpssScore !== undefined ? String(p.kpssScore) : '');
+      setScenarioCity(p.residenceCity ?? '');
+      setScenarioLicenses(p.driverLicenses ?? []);
     },
     []
   );
@@ -105,7 +110,10 @@ export default function ProfilPage() {
         return;
       }
 
-      const res = await fetch('/api/profile', { cache: 'no-store' });
+      const [res, candidates] = await Promise.all([
+        fetch('/api/profile', { cache: 'no-store' }),
+        fetch('/api/profile/candidates', { cache: 'no-store' }).catch(() => null),
+      ]);
       if (res.status === 401) {
         setAuthRequired(true);
         return;
@@ -116,6 +124,12 @@ export default function ProfilPage() {
       }
       const data = (await res.json()) as Parameters<typeof applyProfileData>[0];
       applyProfileData(data);
+      setSlot(1);
+      if (candidates?.ok) {
+        const options = await candidates.json() as { profiles: NamedCandidateProfile[]; canAddProfiles: boolean };
+        setProfiles(options.profiles);
+        setCanAddProfiles(options.canAddProfiles);
+      }
     } catch {
       setError('Sunucuya bağlanılamadı.');
     } finally {
@@ -124,40 +138,36 @@ export default function ProfilPage() {
   }, [applyProfileData]);
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/auth/me', { cache: 'no-store' })
-      .then(async (meRes) => {
-        if (!active) return;
-        const meData = meRes.ok
-          ? ((await meRes.json()) as { authenticated?: boolean })
-          : null;
-        if (meData && meData.authenticated === false) {
-          setAuthRequired(true);
-          return;
-        }
-        const res = await fetch('/api/profile', { cache: 'no-store' });
-        if (!active) return;
-        if (res.status === 401) {
-          setAuthRequired(true);
-          return;
-        }
-        if (!res.ok) {
-          setError('Profil bilgileri yüklenemedi.');
-          return;
-        }
-        const data = (await res.json()) as Parameters<typeof applyProfileData>[0];
-        applyProfileData(data);
-      })
-      .catch(() => {
-        if (active) setError('Sunucuya bağlanılamadı.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [applyProfileData]);
+    void Promise.resolve().then(loadProfile);
+  }, [loadProfile]);
+
+  function selectProfile(next: 1 | CandidateSlot) {
+    setError(null);
+    setSuccess(null);
+    if (next === 1) {
+      void loadProfile();
+      return;
+    }
+    const candidate = profiles.find((entry) => entry.slot === next);
+    setSlot(next);
+    setCandidateName(candidate?.name ?? '');
+    setCandidateAlerts(candidate?.alertsEnabled ?? true);
+    applyProfileData({ profile: candidate?.profile });
+  }
+
+  async function removeProfile() {
+    if (slot === 1 || !window.confirm('Bu aday profili silinsin mi?')) return;
+    setSaving(true);
+    try {
+      const response = await fetch('/api/profile/candidates?slot=' + slot, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Aday profili silinemedi.');
+      await loadProfile();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Aday profili silinemedi.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const filteredDepartments = useMemo(() => {
     if (!educationLevel) return DEPARTMENTS;
@@ -294,10 +304,7 @@ export default function ProfilPage() {
 
     setSaving(true);
     try {
-      const res = await fetch('/api/profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const profileInput = {
           fullName: fullName.trim() || null,
           phone: phone.trim() || null,
           educationLevel: educationLevel || null,
@@ -315,13 +322,24 @@ export default function ProfilPage() {
             cities: watchCities,
             regions: watchRegions,
           },
-        }),
+      };
+      const extra = slot !== 1;
+      const res = await fetch(extra ? '/api/profile/candidates' : '/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(extra
+          ? { slot, name: candidateName, alertsEnabled: candidateAlerts, profile: profileInput }
+          : profileInput),
       });
 
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; candidate?: NamedCandidateProfile };
       if (!res.ok) {
         setError(data.error || 'Profil güncellenemedi.');
         return;
+      }
+      if (data.candidate) {
+        const updated = data.candidate;
+        setProfiles((previous) => [...previous.filter((entry) => entry.slot !== updated.slot), updated]);
       }
       setSuccess('Aday profiliniz başarıyla kaydedildi.');
     } catch {
@@ -388,6 +406,40 @@ export default function ProfilPage() {
             onSubmit={handleSubmit}
             className="bg-white dark:bg-[#111827] border border-slate-300 dark:border-slate-800 p-5 sm:p-7 space-y-5"
           >
+            {canAddProfiles && (
+              <label className="block text-sm font-semibold">
+                Düzenlenen aday profili
+                <select value={slot} disabled={saving}
+                  onChange={(event) => selectProfile(Number(event.target.value) as 1 | CandidateSlot)}
+                  className="block min-h-[44px] w-full px-3 mt-1 border border-slate-300 dark:border-slate-700 bg-transparent">
+                  <option value={1}>Ana profil</option>
+                  {([2, 3] as const).map((position) => (
+                    <option key={position} value={position}>
+                      {profiles.find((entry) => entry.slot === position)?.name ?? 'Yeni aday profili ' + position}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {slot !== 1 && (
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold">
+                  Profil adı
+                  <input value={candidateName} onChange={(event) => setCandidateName(event.target.value)}
+                    required maxLength={48}
+                    className="block min-h-[44px] w-full px-3 border border-slate-300 dark:border-slate-700 bg-transparent" />
+                </label>
+                <label className="flex min-h-[44px] items-center gap-2 text-sm">
+                  <input type="checkbox" checked={candidateAlerts}
+                    onChange={(event) => setCandidateAlerts(event.target.checked)} />
+                  Yeni ilan bildirimlerinde bu profili değerlendir
+                </label>
+                {profiles.some((entry) => entry.slot === slot) && (
+                  <button type="button" onClick={removeProfile} disabled={saving}
+                    className="min-h-[44px] px-2 underline">Aday profilini sil</button>
+                )}
+              </div>
+            )}
             {error && (
               <div
                 role="alert"
@@ -418,6 +470,7 @@ export default function ProfilPage() {
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {slot === 1 && <>
               <div>
                 <label
                   htmlFor="prof-fullname"
@@ -450,6 +503,7 @@ export default function ProfilPage() {
                 />
               </div>
 
+              </>}
               <div>
                 <label
                   htmlFor="prof-education"

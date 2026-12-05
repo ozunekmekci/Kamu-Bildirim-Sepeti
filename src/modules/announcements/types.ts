@@ -76,6 +76,12 @@ export interface SourceCheckpoint {
   lastError: string | null;
 }
 
+export interface QualificationEvidence {
+  excerpt: string;
+  page?: number;
+  url?: string;
+}
+
 export interface AnnouncementCriteria {
   requirementsReviewed?: boolean;
   educationLevels: ('lisans' | 'onlisans' | 'ortaogretim')[];
@@ -91,6 +97,7 @@ export interface AnnouncementCriteria {
   maxAge?: number | null;
   gender?: 'kadin' | 'erkek' | 'hepsi' | null;
   extractedTextExcerpt?: string | null;
+  evidence?: QualificationEvidence[];
 }
 
 export interface Announcement {
@@ -115,6 +122,7 @@ export interface Announcement {
   organizationUnit?: string | null;
   applyUrl?: string | null;
   cancellationUrl?: string;
+  noticeReferences?: string[];
   verifiedSources?: VerifiedSourceRef[];
   enrichmentStatus?: EnrichmentStatus;
   contentHash?: string | null;

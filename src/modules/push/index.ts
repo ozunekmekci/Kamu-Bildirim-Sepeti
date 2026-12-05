@@ -2,6 +2,7 @@ export {
   createWebPushAdapter,
   dispatchPushForNewAnnouncements,
   dispatchPushNotification,
+  dispatchSavedAnnouncementUpdates,
   getPublicVapidKey,
   InMemoryWebPushAdapter,
   listUserPushSubscriptions,

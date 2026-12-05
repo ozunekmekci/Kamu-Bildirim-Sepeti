@@ -75,6 +75,34 @@ export interface UserProfile {
   updatedAt: string;
 }
 
+export type CandidateSlot = 2 | 3;
+
+export interface NamedCandidateProfile {
+  slot: CandidateSlot;
+  name: string;
+  alertsEnabled: boolean;
+  profile: UserProfile;
+}
+
+export type AnnouncementUpdateKind = 'deadline' | 'requirements' | 'correction' | 'cancellation' | 'followup';
+
+export interface AnnouncementUpdate {
+  id: number;
+  announcementId: string;
+  kind: AnnouncementUpdateKind;
+  previousValue: string | null;
+  currentValue: string | null;
+  officialUrl: string;
+  createdAt: string;
+}
+
+export interface PendingUpdatePush {
+  update: AnnouncementUpdate;
+  subscription: PushSubscriptionRecord;
+  title: string;
+  officialUrl: string;
+}
+
 export interface NotificationPreferences {
   userId: string;
   emailEnabled: boolean;
@@ -112,6 +140,7 @@ export interface MatchedPositionResult {
   scoreMargin: number | null;
   eligible: boolean;
   missingReasons: string[];
+  matchedReasons?: string[];
   unknownReasons?: string[];
 }
 
@@ -142,6 +171,8 @@ export interface SavedAnnouncementWithItem {
   savedAt: string;
   applicationProgress?: ApplicationProgress;
   announcement: Announcement;
+  checklist?: string[];
+  updates?: AnnouncementUpdate[];
 }
 
 export interface SavedSearchFilters {
@@ -249,9 +280,14 @@ export interface DatabaseAdapter {
 
   getProfile(userId: string): Promise<UserProfile | null>;
   upsertProfile(profile: UserProfile): Promise<UserProfile>;
+  listNamedProfiles(userId: string): Promise<NamedCandidateProfile[]>;
+  upsertNamedProfile(userId: string, candidate: NamedCandidateProfile): Promise<void>;
+  deleteNamedProfile(userId: string, slot: CandidateSlot): Promise<boolean>;
 
   listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]>;
   listEnrichedAnnouncementIds(): Promise<string[]>;
+  listTrackedDetailsDue(before: string): Promise<string[]>;
+  markDetailsReviewed(ids: string[], now: string): Promise<void>;
   listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]>;
   getAnnouncementById(id: string): Promise<Announcement | null>;
   upsertAnnouncements(
@@ -285,6 +321,10 @@ export interface DatabaseAdapter {
   removeSavedAnnouncement(userId: string, announcementId: string): Promise<boolean>;
   updateApplicationProgress(userId: string, announcementId: string, progress: ApplicationProgress): Promise<boolean>;
   countSavedAnnouncements(userId: string): Promise<number>;
+  setChecklistItem(userId: string, announcementId: string, item: string, checked: boolean): Promise<boolean>;
+  listAnnouncementUpdates(announcementId: string): Promise<AnnouncementUpdate[]>;
+  recordLinkedNotice(announcementId: string, notice: Announcement, now: string): Promise<void>;
+  listPendingUpdatePush(now: string, since: string): Promise<PendingUpdatePush[]>;
 
   createSavedSearch(record: SavedSearchRecord): Promise<SavedSearchRecord>;
   listSavedSearches(userId: string): Promise<SavedSearchRecord[]>;

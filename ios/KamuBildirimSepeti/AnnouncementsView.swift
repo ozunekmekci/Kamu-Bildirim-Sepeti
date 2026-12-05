@@ -1,3 +1,4 @@
+import EventKit
 import SwiftUI
 import UIKit
 
@@ -556,6 +557,7 @@ struct AnnouncementRow: View {
 struct AnnouncementDetail: View {
     @EnvironmentObject private var account: AccountStore
     let id: String
+    var candidateSlot = 1
     @State private var detail: DetailResponse?
     @State private var saved = false
     @State private var saving = false
@@ -563,6 +565,10 @@ struct AnnouncementDetail: View {
     @State private var loadError: String?
     @State private var saveError: String?
     @State private var calendarDeadline: CalendarDeadline?
+    @State private var calendarStore = EKEventStore()
+    @State private var existingCalendarEvent: EKEvent?
+
+    private var calendarEventKey: String { "applicationDeadlineEvent." + id }
 
     var body: some View {
         Group {
@@ -599,9 +605,10 @@ struct AnnouncementDetail: View {
                         LabeledContent("Son başvuru", value: item.formattedDeadline).monospacedDigit()
                         if let deadline = CalendarDeadline(announcement: item) {
                             Button {
-                                calendarDeadline = deadline
+                                Task { await openCalendar(deadline) }
                             } label: {
-                                Label("Takvime ekle", systemImage: "calendar.badge.plus")
+                                let hasEvent = UserDefaults.standard.string(forKey: calendarEventKey) != nil
+                                Label(hasEvent ? "Takvim tarihini düzenle" : "Takvime ekle", systemImage: "calendar.badge.plus")
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                     .contentShape(Rectangle())
                             }
@@ -666,6 +673,20 @@ struct AnnouncementDetail: View {
                         }
                     }
 
+                    if let updates = detail.updates, !updates.isEmpty {
+                        Section("İlan değişiklikleri ve sonraki duyurular") {
+                            ForEach(updates) { update in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(update.title).font(.headline)
+                                    if let text = update.text { Text(text).monospacedDigit() }
+                                    if let url = update.url {
+                                        Link("Resmî metni aç", destination: url).frame(minHeight: 44)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if !detail.positions.isEmpty {
                         Section("Kadrolar (\(detail.positions.count))") {
                             ForEach(detail.positions) { position in
@@ -689,12 +710,24 @@ struct AnnouncementDetail: View {
                                             Label("Profilinize uygun görünüyor", systemImage: "checkmark.circle")
                                                 .foregroundStyle(.green)
                                         }
+                                        ForEach(Array((match.matchedReasons ?? []).enumerated()), id: \.offset) { reason in
+                                            Label(reason.element, systemImage: "checkmark.circle")
+                                        }
                                         ForEach(Array(match.missingReasons.enumerated()), id: \.offset) { reason in
                                             Label(reason.element, systemImage: "xmark.circle")
                                         }
                                         ForEach(Array((match.unknownReasons ?? []).enumerated()), id: \.offset) { reason in
                                             Label(reason.element, systemImage: "questionmark.circle")
                                                 .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    ForEach(Array((position.criteria?.evidence ?? []).enumerated()), id: \.offset) { entry in
+                                        let proof = entry.element
+                                        Text(proof.excerpt).font(.footnote).foregroundStyle(.secondary)
+                                        if let url = proof.url ?? item.officialLink?.url {
+                                            Link(proof.url != nil && proof.page != nil
+                                                ? "Resmî PDF, sayfa \(proof.page ?? 1)" : "Resmî kaynak",
+                                                destination: url).frame(minHeight: 44)
                                         }
                                     }
                                 }
@@ -759,7 +792,11 @@ struct AnnouncementDetail: View {
         }
         .task(id: account.user?.email) { await load() }
         .sheet(item: $calendarDeadline) { deadline in
-            CalendarDeadlineEditor(deadline: deadline) { calendarDeadline = nil }
+            CalendarDeadlineEditor(deadline: deadline, store: calendarStore, existingEvent: existingCalendarEvent) { eventId in
+                if let eventId { UserDefaults.standard.set(eventId, forKey: calendarEventKey) }
+                calendarDeadline = nil
+                existingCalendarEvent = nil
+            }
         }
         .alert(
             "Kayıtlı ilanlar",
@@ -769,10 +806,31 @@ struct AnnouncementDetail: View {
         } message: { Text(saveError ?? "") }
     }
 
+    private func openCalendar(_ deadline: CalendarDeadline) async {
+        if let eventId = UserDefaults.standard.string(forKey: calendarEventKey) {
+            do {
+                if EKEventStore.authorizationStatus(for: .event) != .fullAccess {
+                    let granted = try await calendarStore.requestFullAccessToEvents()
+                    guard granted else {
+                        saveError = "Mevcut takvim etkinliğini düzenlemek için Takvim erişimine izin verin."
+                        return
+                    }
+                }
+                existingCalendarEvent = calendarStore.event(withIdentifier: eventId)
+                if existingCalendarEvent == nil { UserDefaults.standard.removeObject(forKey: calendarEventKey) }
+            } catch {
+                saveError = "Takvim etkinliği açılamadı."
+                return
+            }
+        }
+        calendarDeadline = deadline
+    }
+
     private func load() async {
         loadError = nil
         do {
-            let result = try await account.portal.read(DetailResponse.self, ["announcements", id])
+            let result = try await account.portal.read(DetailResponse.self, ["announcements", id],
+                query: [URLQueryItem(name: "candidate", value: String(candidateSlot))])
             try Task.checkCancellation()
             detail = result
             saved = result.saved
@@ -875,6 +933,15 @@ struct SavedView: View {
                     } label: {
                         AnnouncementRow(announcement: entry.announcement, isSaved: true)
                     }
+                    if let update = entry.updates?.first {
+                        Label(update.title, systemImage: "bell.badge").font(.caption)
+                    }
+                    NavigationLink {
+                        ApplicationChecklistView(entry: entry)
+                    } label: {
+                        Label("Belge hazırlığı (\(entry.checklist?.count ?? 0) hazır)", systemImage: "doc.badge.checkmark")
+                            .frame(minHeight: 44)
+                    }
                     let progress = entry.applicationProgress ?? .saved
                     Menu {
                         ForEach(ApplicationProgress.allCases, id: \.self) { option in
@@ -962,8 +1029,63 @@ struct SavedView: View {
     }
 }
 
+private struct ApplicationChecklistView: View {
+    @EnvironmentObject private var account: AccountStore
+    let entry: SavedEntry
+    @State private var checked: Set<String> = []
+    @State private var custom = ""
+    @State private var busy = false
+    @State private var failure: String?
+    private let suggestions = ["Kimlik belgesi", "Mezuniyet belgesi", "KPSS sonuç belgesi", "Başvuru formu"]
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(suggestions + checked.subtracting(suggestions).sorted(), id: \.self) { item in
+                    Toggle(item, isOn: Binding(
+                        get: { checked.contains(item) },
+                        set: { value in Task { await update(item, checked: value) } }
+                    ))
+                    .disabled(busy)
+                }
+                TextField("Diğer belge adı", text: $custom)
+                Button("Hazır olarak ekle") {
+                    let item = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Task { await update(item, checked: true) }
+                }
+                .disabled(busy || custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || custom.count > 160)
+            } footer: {
+                Text(Portal.bindingNotice)
+            }
+            if let failure { Text(failure).foregroundStyle(.red) }
+        }
+        .navigationTitle("Belge hazırlığı")
+        .onAppear { checked = Set(entry.checklist ?? []) }
+    }
+
+    private func update(_ item: String, checked value: Bool) async {
+        guard !busy else { return }
+        let email = account.user?.email
+        busy = true
+        failure = nil
+        defer { busy = false }
+        do {
+            let result = try await account.portal.write(ChecklistReceipt.self, ["saved"], method: "PATCH",
+                body: ChecklistChange(announcementId: entry.id, checklistItem: item, checked: value))
+            guard email == account.user?.email else { return }
+            if result.checked { checked.insert(result.checklistItem) }
+            else { checked.remove(result.checklistItem) }
+            custom = ""
+            account.updateSaved()
+        } catch {
+            failure = Portal.message(for: error)
+        }
+    }
+}
+
 struct MatchedAnnouncementsView: View {
     @EnvironmentObject private var account: AccountStore
+    var candidateSlot = 1
     @State private var response: MatchedResponse?
     @State private var failure: String?
 
@@ -973,7 +1095,7 @@ struct MatchedAnnouncementsView: View {
                 Section {
                     ForEach(response.items) { entry in
                         NavigationLink {
-                            AnnouncementDetail(id: entry.id)
+                            AnnouncementDetail(id: entry.id, candidateSlot: candidateSlot)
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 AnnouncementRow(
@@ -1032,7 +1154,8 @@ struct MatchedAnnouncementsView: View {
     private func load() async {
         failure = nil
         do {
-            let result = try await account.portal.read(MatchedResponse.self, ["announcements", "matched"])
+            let result = try await account.portal.read(MatchedResponse.self, ["announcements", "matched"],
+                query: [URLQueryItem(name: "candidate", value: String(candidateSlot))])
             try Task.checkCancellation()
             response = result
         } catch {

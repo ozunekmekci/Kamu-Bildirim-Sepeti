@@ -12,7 +12,7 @@ const verifiedCancellations = new Map([
 ]);
 
 export function withApplicationStatus(item: Announcement, today?: string): Announcement {
-  const cancellationUrl = verifiedCancellations.get(item.id);
+  const cancellationUrl = item.cancellationUrl ?? verifiedCancellations.get(item.id);
   if (cancellationUrl) {
     return { ...item, status: 'kapali', cancellationUrl, applyUrl: null };
   }

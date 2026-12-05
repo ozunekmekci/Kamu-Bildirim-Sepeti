@@ -641,6 +641,7 @@ export async function enrichKariyerKapisiDetail(
         criteria: {
           ...posCriteria,
           requirementsReviewed: positionReviewed,
+          ...(cleanedAltText ? { evidence: [{ excerpt: cleanedAltText.slice(0, 320) }] } : {}),
           cities: [city],
           maxAge,
           gender: posCriteria.gender ?? previewCriteria.gender,

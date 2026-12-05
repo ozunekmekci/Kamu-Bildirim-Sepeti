@@ -1,3 +1,4 @@
+import { candidateForRequest } from '@/modules/matching/active-candidate';
 import { NextResponse } from 'next/server';
 import { getUserBillingState } from '@/modules/billing';
 import { getDb } from '@/modules/db';
@@ -26,22 +27,25 @@ export async function GET(request: Request) {
     db.listAnnouncements({ status: 'acik' }),
   ]);
 
-  const evaluated = matchAnnouncementsForProfile(profile, openAnnouncements, true);
+  const candidate = await candidateForRequest(db, user.id, profile, request, billing.entitlements.canUseProfileMatch);
+  if (!candidate) return NextResponse.json({ error: 'Aday profili bulunamadı.' }, { status: 404 });
+  const evaluated = matchAnnouncementsForProfile(candidate.profile, openAnnouncements, true);
   const matched = evaluated.filter((item) => item.evaluation.eligible);
   const locked = !billing.entitlements.canUseProfileMatch;
   const profileConfigured = Boolean(
-    profile.educationLevel ||
-      profile.departmentId ||
-      profile.kpssScoreType ||
-      profile.kpssScore !== null ||
-      profile.residenceCity ||
-      profile.qualificationCodes.length > 0 ||
-      Object.values(profile.watchPreferences ?? {}).some((values) => values.length > 0),
+    candidate.profile.educationLevel ||
+      candidate.profile.departmentId ||
+      candidate.profile.kpssScoreType ||
+      candidate.profile.kpssScore !== null ||
+      candidate.profile.residenceCity ||
+      candidate.profile.qualificationCodes.length > 0 ||
+      Object.values(candidate.profile.watchPreferences ?? {}).some((values) => values.length > 0),
   );
 
   return NextResponse.json(
     {
       locked,
+      candidateName: candidate.name,
       items: locked ? [] : matched,
       totalMatches: matched.length,
       evaluatedCount: evaluated.length,

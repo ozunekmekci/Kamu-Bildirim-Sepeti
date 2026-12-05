@@ -12,18 +12,13 @@ import {
   Lock,
   RefreshCw,
 } from 'lucide-react';
+import { AnnouncementUpdates } from '@/components/AnnouncementUpdates';
+import { ApplicationChecklist } from '@/components/ApplicationChecklist';
 import AppShell from '@/components/AppShell';
 import { getApplicationStatusLabel } from '@/modules/announcements/application-status';
-import type { Announcement } from '@/modules/announcements/types';
-import type { ApplicationProgress } from '@/modules/db/types';
+import type { ApplicationProgress, SavedAnnouncementWithItem } from '@/modules/db/types';
 import { getDeadlineDaysLeft } from '@/modules/announcements/service';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
-
-interface SavedEntry {
-  savedAt: string;
-  announcement: Announcement;
-  applicationProgress?: ApplicationProgress;
-}
 
 const APPLICATION_PROGRESS_LABELS: Record<ApplicationProgress, string> = {
   saved: 'Kayıtlı',
@@ -32,7 +27,7 @@ const APPLICATION_PROGRESS_LABELS: Record<ApplicationProgress, string> = {
 };
 
 export default function KayitliPage() {
-  const [items, setItems] = useState<SavedEntry[]>([]);
+  const [items, setItems] = useState<SavedAnnouncementWithItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +67,7 @@ export default function KayitliPage() {
         return;
       }
 
-      const data = (await savedRes.json()) as { items?: SavedEntry[] };
+      const data = (await savedRes.json()) as { items?: SavedAnnouncementWithItem[] };
       setItems(data.items ?? []);
 
       if (billingRes.ok) {
@@ -118,7 +113,7 @@ export default function KayitliPage() {
           setError('Kayıtlı ilanlar yüklenirken bir hata oluştu.');
           return;
         }
-        const data = (await savedRes.json()) as { items?: SavedEntry[] };
+        const data = (await savedRes.json()) as { items?: SavedAnnouncementWithItem[] };
         setItems(data.items ?? []);
         if (billingRes.ok) {
           const bData = (await billingRes.json()) as {
@@ -284,14 +279,14 @@ export default function KayitliPage() {
 
         {!loading && !authRequired && items.length > 0 && (
           <div className="space-y-3">
-            {items.map(({ announcement, applicationProgress }) => {
+            {items.map(({ announcement, applicationProgress, updates, checklist }) => {
               const daysLeft = getDeadlineDaysLeft(announcement.deadlineAt);
               return (
                 <article
                   key={announcement.id}
                   className="bg-white dark:bg-[#111827] border border-slate-300 dark:border-slate-800 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
                 >
-                  <div className="space-y-1.5">
+                  <div className="space-y-2 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
                       <span className="px-2 py-0.5 border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
                         {announcement.sourceName}
@@ -324,6 +319,8 @@ export default function KayitliPage() {
                         )}
                       </span>
                     </div>
+                    <AnnouncementUpdates announcement={announcement} updates={updates ?? []} />
+                    <ApplicationChecklist announcementId={announcement.id} initial={checklist ?? []} />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">

@@ -1,3 +1,4 @@
+import { monitoredSources, sourceHealth } from '@/modules/announcements/source-health';
 import { NextResponse } from 'next/server';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { listAlertCandidates } from '@/modules/tracking/announcement-alerts';
@@ -5,7 +6,7 @@ import { syncOfficialSourcesV2 } from '@/modules/announcements/service';
 import type { RenderedIlanPage } from '@/modules/announcements/supplemental-sources';
 import { getDb } from '@/modules/db';
 import { generateId } from '@/modules/identity/crypto';
-import { createWebPushAdapter, dispatchPushForNewAnnouncements } from '@/modules/push';
+import { createWebPushAdapter, dispatchPushForNewAnnouncements, dispatchSavedAnnouncementUpdates } from '@/modules/push';
 import {
   createEmailAdapter,
   dispatchNewAnnouncementAlerts,
@@ -100,6 +101,13 @@ export async function POST(request: Request) {
   const newAlerts = await dispatchNewAnnouncementAlerts(db, newAlertCandidates, emailAdapter);
   const pushAlerts = await dispatchPushForNewAnnouncements(db, newAlertCandidates, pushAdapter);
 
+  const savedUpdatesSent = await dispatchSavedAnnouncementUpdates(db, pushAdapter);
+  const checkpoints = await db.listSourceCheckpoints();
+  const sourceAlerts = monitoredSources.map((source) =>
+    sourceHealth(source, checkpoints.find((checkpoint) => checkpoint.source === source)),
+  ).filter((health) => health.status !== 'current');
+  if (sourceAlerts.length) console.warn(JSON.stringify({ event: 'official_source_health', sources: sourceAlerts }));
+
   const finishedAt = new Date().toISOString();
   const status =
     syncResult.errors.length === 0
@@ -132,6 +140,8 @@ export async function POST(request: Request) {
       reminders,
       newAlerts,
       pushAlerts,
+      savedUpdatesSent,
+      sourceAlerts,
       syncRun,
     },
     { status: 200 },

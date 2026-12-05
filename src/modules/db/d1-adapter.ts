@@ -1,6 +1,7 @@
 import type { WatchPreferences } from '@/data/locations';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
+import { resolveOfficialLink } from '@/modules/announcements/official-link';
 import { filterAnnouncements } from '@/modules/announcements/filters';
 import { classifyAnnouncement, isPublicRecruitmentResmiGazeteItem } from '@/modules/announcements/taxonomy';
 import type {
@@ -17,6 +18,10 @@ import type {
 } from '@/modules/announcements/types';
 import type {
   AnnouncementStatusRow,
+  AnnouncementUpdate,
+  CandidateSlot,
+  NamedCandidateProfile,
+  PendingUpdatePush,
   ApplicationProgress,
   AuthToken,
   AuthTokenPurpose,
@@ -241,7 +246,7 @@ function hasEffectiveAnnouncementChange(
   const nextCity =
     prevCity !== 'TÜRKİYE GENELİ' && incoming.city === 'TÜRKİYE GENELİ' ? prevCity : incoming.city;
   const nextDeadline = preserveDeadline ? prevDeadline : incoming.deadlineAt;
-  const nextStatus = preserveDeadline
+  const nextStatus = row.cancellation_url ? 'kapali' : preserveDeadline
     ? nextDeadline >= incoming.todayDate
       ? 'acik'
       : 'kapali'
@@ -357,6 +362,14 @@ function safeParseCriteria(raw: unknown): AnnouncementCriteria {
         : [],
       summaryLines: Array.isArray(parsed.summaryLines) ? parsed.summaryLines : [],
     };
+    if (Array.isArray(parsed.evidence)) {
+      criteria.evidence = parsed.evidence.filter((entry) => entry && typeof entry.excerpt === 'string')
+        .slice(0, 5).map(({ excerpt, url, page }) => ({
+          excerpt: excerpt.slice(0, 320),
+          ...(typeof url === 'string' && /^https:\/\//i.test(url) ? { url } : {}),
+          ...(Number.isInteger(page) && Number(page) > 0 ? { page } : {}),
+        }));
+    }
     if (typeof parsed.requirementsReviewed === 'boolean') {
       criteria.requirementsReviewed = parsed.requirementsReviewed;
     }
@@ -398,6 +411,18 @@ function mapUserRow(row: Record<string, unknown>): StoredUser {
     acceptedPrivacyAt: String(row.accepted_privacy_at),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
+  };
+}
+
+function mapUpdate(row: Record<string, unknown>): AnnouncementUpdate {
+  return {
+    id: Number(row.id),
+    announcementId: String(row.announcement_id),
+    kind: row.kind as AnnouncementUpdate['kind'],
+    previousValue: row.previous_value == null ? null : String(row.previous_value),
+    currentValue: row.current_value == null ? null : String(row.current_value),
+    officialUrl: String(row.official_url),
+    createdAt: String(row.created_at),
   };
 }
 
@@ -447,6 +472,7 @@ function mapAnnouncementRow(row: Record<string, unknown>, today?: string): Annou
       ? (String(row.exam_type) as ExamType)
       : fallbackClassification?.examType ?? 'unspecified',
     organizationUnit: row.organization_unit != null ? String(row.organization_unit) : null,
+    cancellationUrl: typeof row.cancellation_url === 'string' ? row.cancellation_url : undefined,
     applyUrl: row.apply_url != null ? String(row.apply_url) : null,
     verifiedSources: safeParseVerifiedSources(row.verified_sources_json),
     enrichmentStatus:
@@ -925,10 +951,10 @@ export class D1Adapter implements DatabaseAdapter {
     if (filter?.relatedListings) {
       const { deadlines, sourceUrls } = filter.relatedListings;
       const placeholders = (values: string[]) => values.map(() => '?').join(',');
-      conditions.push(`(deadline_at IN (${placeholders(deadlines)}) OR EXISTS (
+      conditions.push(`(deadline_at IN (${placeholders(deadlines)}) OR source_url IN (${placeholders(sourceUrls)}) OR EXISTS (
         SELECT 1 FROM json_each(verified_sources_json) WHERE json_extract(value, '$.url') IN (${placeholders(sourceUrls)})
       ))`);
-      bindings.push(...deadlines, ...sourceUrls);
+      bindings.push(...deadlines, ...sourceUrls, ...sourceUrls);
     }
     const filteredSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const statement = this.db.prepare(`SELECT * FROM announcements ${filteredSql} ORDER BY published_at DESC`);
@@ -1118,7 +1144,7 @@ export class D1Adapter implements DatabaseAdapter {
             title, category, city, status, published_at, deadline_at,
             quota, summary, criteria_json, employment_type, notice_type, exam_type,
             organization_unit, apply_url, verified_sources_json, enrichment_status,
-            content_hash, source_listed_on, is_demo
+            content_hash, source_listed_on, is_demo, cancellation_url
           FROM announcements WHERE ${clauses.join(' OR ')}`,
         )
         .bind(...params)
@@ -1246,6 +1272,7 @@ export class D1Adapter implements DatabaseAdapter {
                   ELSE excluded.city
                 END,
                 status = CASE
+                  WHEN announcements.cancellation_url IS NOT NULL THEN 'kapali'
                   WHEN announcements.enrichment_status = 'enriched'
                     AND excluded.enrichment_status != 'enriched'
                     AND (announcements.deadline_at > excluded.deadline_at OR excluded.deadline_at = excluded.published_at)
@@ -1599,6 +1626,127 @@ export class D1Adapter implements DatabaseAdapter {
     };
   }
 
+  async listTrackedDetailsDue(before: string): Promise<string[]> {
+    const result = await this.db.prepare(
+      `SELECT a.id FROM announcements a
+       WHERE a.status = 'acik' AND a.is_demo = 0 AND a.notice_type = 'ilan'
+       AND a.source IN ('sbb', 'kariyer_kapisi', 'iskur')
+       AND COALESCE(a.last_detail_review_at, '') < ?
+       AND EXISTS (SELECT 1 FROM saved_announcements s WHERE s.announcement_id = a.id)
+       ORDER BY a.last_detail_review_at, a.id LIMIT 12`,
+    ).bind(before).all<{ id: string }>();
+    return (result.results ?? []).map(({ id }) => id);
+  }
+
+  async markDetailsReviewed(ids: string[], now: string): Promise<void> {
+    const unique = [...new Set(ids)];
+    for (let i = 0; i < unique.length; i += 80) {
+      const batch = unique.slice(i, i + 80);
+      await this.db.prepare(
+        `UPDATE announcements SET last_detail_review_at = ?
+         WHERE id IN (${batch.map(() => '?').join(',')}) AND COALESCE(last_detail_review_at, '') < ?`,
+      ).bind(now, ...batch, now).run();
+    }
+  }
+
+  async listNamedProfiles(userId: string): Promise<NamedCandidateProfile[]> {
+    const result = await this.db.prepare(
+      'SELECT slot, name, profile_json, alerts_enabled FROM named_candidate_profiles WHERE user_id = ? ORDER BY slot',
+    ).bind(userId).all<{ slot: CandidateSlot; name: string; profile_json: string; alerts_enabled: number }>();
+    return (result.results ?? []).map((row) => ({
+      slot: row.slot, name: row.name, alertsEnabled: row.alerts_enabled === 1,
+      profile: JSON.parse(row.profile_json) as UserProfile,
+    }));
+  }
+
+  async upsertNamedProfile(userId: string, candidate: NamedCandidateProfile): Promise<void> {
+    await this.db.prepare(
+      `INSERT INTO named_candidate_profiles (user_id, slot, name, profile_json, alerts_enabled)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, slot) DO UPDATE SET name = excluded.name,
+         profile_json = excluded.profile_json, alerts_enabled = excluded.alerts_enabled`,
+    ).bind(userId, candidate.slot, candidate.name, JSON.stringify(candidate.profile), Number(candidate.alertsEnabled)).run();
+  }
+
+  async deleteNamedProfile(userId: string, slot: CandidateSlot): Promise<boolean> {
+    const result = await this.db.prepare(
+      'DELETE FROM named_candidate_profiles WHERE user_id = ? AND slot = ?',
+    ).bind(userId, slot).run();
+    return Boolean(result.meta?.changes);
+  }
+
+  async setChecklistItem(userId: string, announcementId: string, item: string, checked: boolean): Promise<boolean> {
+    const write = checked
+      ? this.db.prepare(
+        `INSERT OR IGNORE INTO application_checklist (user_id, announcement_id, item)
+         SELECT user_id, announcement_id, ? FROM saved_announcements WHERE user_id = ? AND announcement_id = ?
+         AND (SELECT COUNT(*) FROM application_checklist WHERE user_id = ? AND announcement_id = ?) < 30`,
+      ).bind(item, userId, announcementId, userId, announcementId)
+      : this.db.prepare(
+        'DELETE FROM application_checklist WHERE user_id = ? AND announcement_id = ? AND item = ?',
+      ).bind(userId, announcementId, item);
+    const result = await this.db.batch([write, this.db.prepare(checked
+      ? 'SELECT 1 FROM application_checklist WHERE user_id = ? AND announcement_id = ? AND item = ?'
+      : 'SELECT 1 FROM saved_announcements WHERE user_id = ? AND announcement_id = ? AND ? IS NOT NULL',
+    ).bind(userId, announcementId, item)]);
+    return Boolean((result[1] as { results?: unknown[] }).results?.length);
+  }
+
+  async listAnnouncementUpdates(announcementId: string): Promise<AnnouncementUpdate[]> {
+    const result = await this.db.prepare(
+      'SELECT * FROM announcement_updates WHERE announcement_id = ? ORDER BY id DESC LIMIT 20',
+    ).bind(announcementId).all<Record<string, unknown>>();
+    return (result.results ?? []).map(mapUpdate);
+  }
+
+  async recordLinkedNotice(announcementId: string, notice: Announcement, now: string): Promise<void> {
+    const kind = notice.noticeType === 'iptal' ? 'cancellation' :
+      notice.noticeType === 'duzeltme' ? 'correction' : 'followup';
+    const statements = [this.db.prepare(
+      `INSERT OR IGNORE INTO announcement_updates (announcement_id, kind, current_value, official_url, notice_id, created_at)
+       SELECT id, ?, ?, ?, ?, ? FROM announcements WHERE id = ? AND is_demo = 0 AND notice_type = 'ilan'`,
+    ).bind(kind, notice.title, notice.sourceUrl, notice.id, now, announcementId)];
+    if (kind === 'cancellation') {
+      statements.push(this.db.prepare(
+        `UPDATE announcements SET cancellation_url = ?, status = 'kapali'
+         WHERE id = ? AND cancellation_url IS NULL
+         AND EXISTS (SELECT 1 FROM announcement_updates WHERE announcement_id = ? AND notice_id = ?)`,
+      ).bind(notice.sourceUrl, announcementId, announcementId, notice.id));
+    }
+    await this.db.batch(statements);
+  }
+
+  async listPendingUpdatePush(now: string, since: string): Promise<PendingUpdatePush[]> {
+    const result = await this.db.prepare(
+      `SELECT e.*, a.title, a.source, a.source_url, a.verified_sources_json,
+              p.id AS sub_id, p.user_id, p.endpoint, p.p256dh, p.auth, p.user_agent, p.created_at AS sub_created_at
+       FROM announcement_updates e
+       JOIN announcements a ON a.id = e.announcement_id
+       JOIN saved_announcements s ON s.announcement_id = e.announcement_id AND s.created_at <= e.created_at
+       JOIN push_subscriptions p ON p.user_id = s.user_id AND p.created_at <= e.created_at
+       LEFT JOIN announcement_alert_deliveries d ON d.user_id = s.user_id
+         AND d.announcement_id = e.announcement_id AND d.channel = 'push'
+         AND d.destination_id = p.id || ':update:' || e.id
+       WHERE e.created_at >= ? AND (d.next_attempt_at IS NULL OR (d.sent_at IS NULL AND d.next_attempt_at <= ?))
+       ORDER BY e.id LIMIT 30`,
+    ).bind(since, now).all<Record<string, unknown>>();
+    return (result.results ?? []).map((row) => {
+      const update = mapUpdate(row);
+      return {
+        update, title: String(row.title), officialUrl: resolveOfficialLink({
+          source: row.source as Announcement['source'],
+          sourceUrl: update.officialUrl,
+          verifiedSources: safeParseVerifiedSources(row.verified_sources_json),
+        }).href,
+        subscription: {
+          id: String(row.sub_id), userId: String(row.user_id), endpoint: String(row.endpoint),
+          p256dh: String(row.p256dh), auth: String(row.auth),
+          userAgent: row.user_agent == null ? null : String(row.user_agent), createdAt: String(row.sub_created_at),
+        },
+      };
+    });
+  }
+
   async listSavedAnnouncementIds(userId: string): Promise<string[]> {
     const res = await this.db
       .prepare(
@@ -1611,21 +1759,32 @@ export class D1Adapter implements DatabaseAdapter {
 
   async listSavedAnnouncements(userId: string): Promise<SavedAnnouncementWithItem[]> {
     await this.ensureSeeded();
-    const res = await this.db
-      .prepare(
+    const [saved, updates, checklist] = await Promise.all([
+      this.db.prepare(
         `SELECT s.created_at as saved_at, s.application_progress, a.*
-         FROM saved_announcements s
-         INNER JOIN announcements a ON a.id = s.announcement_id
-         WHERE s.user_id = ?
-         ORDER BY s.created_at DESC`,
-      )
-      .bind(userId)
-      .all<Record<string, unknown>>();
+         FROM saved_announcements s JOIN announcements a ON a.id = s.announcement_id
+         WHERE s.user_id = ? ORDER BY s.created_at DESC`,
+      ).bind(userId).all<Record<string, unknown>>(),
+      this.db.prepare(
+        `SELECT * FROM (
+           SELECT e.*, ROW_NUMBER() OVER (PARTITION BY e.announcement_id ORDER BY e.id DESC) AS rank
+           FROM saved_announcements s JOIN announcement_updates e ON e.announcement_id = s.announcement_id
+           WHERE s.user_id = ?
+         ) WHERE rank <= 5 ORDER BY id DESC`,
+      ).bind(userId).all<Record<string, unknown>>(),
+      this.db.prepare(
+        'SELECT announcement_id, item FROM application_checklist WHERE user_id = ? ORDER BY item',
+      ).bind(userId).all<{ announcement_id: string; item: string }>(),
+    ]);
+    const savedUpdates = Map.groupBy((updates.results ?? []).map(mapUpdate), (row) => row.announcementId);
+    const checkedItems = Map.groupBy(checklist.results ?? [], (row) => row.announcement_id);
     const today = turkeyDate.format(new Date());
-    return (res.results ?? []).map((row) => ({
+    return (saved.results ?? []).map((row) => ({
       savedAt: String(row.saved_at),
       applicationProgress: row.application_progress as ApplicationProgress,
       announcement: mapAnnouncementRow(row, today),
+      updates: savedUpdates.get(String(row.id)) ?? [],
+      checklist: (checkedItems.get(String(row.id)) ?? []).map(({ item }) => item),
     }));
   }
 

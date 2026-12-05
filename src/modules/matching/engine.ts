@@ -549,6 +549,7 @@ function evaluateSinglePosition(
       scoreMargin,
       eligible,
       missingReasons,
+      matchedReasons,
       ...(unknownReasons.length > 0 ? { unknownReasons } : {}),
     },
     matchScore,

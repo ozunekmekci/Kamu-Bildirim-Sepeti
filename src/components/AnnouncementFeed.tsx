@@ -214,6 +214,9 @@ export function AnnouncementFeed({
     actionLabel?: string;
   } | null>(null);
 
+  const [matchingProfiles, setMatchingProfiles] = useState<Array<{ slot: number; name: string }>>([]);
+  const [matchingSlot, setMatchingSlot] = useState(1);
+  const matchRequest = useRef(0);
   const [activeTab, setActiveTab] = useState<AnnouncementStatus | 'matched'>('acik');
   const [query, setQuery] = useState<string>('');
   const [category, setCategory] = useState<AnnouncementCategory | 'hepsi'>('hepsi');
@@ -465,12 +468,14 @@ export function AnnouncementFeed({
     []
   );
 
-  const fetchMatched = useCallback(async () => {
+  const fetchMatched = useCallback(async (slot: number) => {
+    const requestId = ++matchRequest.current;
     setMatchedLoading(true);
     setMatchedError(null);
     setMatchedAuthRequired(false);
     try {
-      const res = await fetch('/api/announcements/matched', { cache: 'no-store' });
+      const res = await fetch('/api/announcements/matched?candidate=' + slot, { cache: 'no-store' });
+      if (requestId !== matchRequest.current) return;
       if (res.status === 401) {
         setMatchedAuthRequired(true);
         setMatchedItems([]);
@@ -481,18 +486,22 @@ export function AnnouncementFeed({
         return;
       }
       const data = (await res.json()) as Parameters<typeof applyMatchedPayload>[0];
-      applyMatchedPayload(data);
+      if (requestId === matchRequest.current) applyMatchedPayload(data);
     } catch {
-      setMatchedError('Bağlantı hatası nedeniyle eşleştirmeler alınamadı.');
+      if (requestId === matchRequest.current) setMatchedError('Bağlantı hatası nedeniyle eşleştirmeler alınamadı.');
     } finally {
-      setMatchedLoading(false);
+      if (requestId === matchRequest.current) setMatchedLoading(false);
     }
   }, [applyMatchedPayload]);
 
   const handleOpenMatchedTab = useCallback(() => {
     setActiveTab('matched');
-    fetchMatched();
-  }, [fetchMatched]);
+    void fetchMatched(matchingSlot);
+    void fetch('/api/profile/candidates', { cache: 'no-store' })
+      .then(async (res) => {
+        if (res.ok) setMatchingProfiles((await res.json()).profiles ?? []);
+      }).catch(() => {});
+  }, [fetchMatched, matchingSlot]);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -1438,6 +1447,19 @@ export function AnnouncementFeed({
         {/* Matched Tab Content */}
         {activeTab === 'matched' && (
           <div className="space-y-3">
+            {matchingProfiles.length > 0 && (
+              <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                Eşleştirilen aday profili
+                <select value={matchingSlot} onChange={(event) => {
+                  const next = Number(event.target.value);
+                  setMatchingSlot(next);
+                  void fetchMatched(next);
+                }} className="border border-slate-300 dark:border-slate-700 min-h-[44px] px-3 bg-transparent">
+                  <option value={1}>Ana profil</option>
+                  {matchingProfiles.map(({ slot, name }) => <option key={slot} value={slot}>{name}</option>)}
+                </select>
+              </label>
+            )}
             {matchedLoading ? (
               <div
                 role="status"
@@ -1477,7 +1499,7 @@ export function AnnouncementFeed({
                 <span>{matchedError}</span>
                 <button
                   type="button"
-                  onClick={fetchMatched}
+                  onClick={() => void fetchMatched(matchingSlot)}
                   className="min-h-[44px] px-3 py-2 border border-red-400 bg-white dark:bg-slate-900 text-xs font-bold cursor-pointer"
                 >
                   Tekrar Dene
@@ -1538,6 +1560,7 @@ export function AnnouncementFeed({
                   <AnnouncementCard
                     key={announcement.id}
                     item={announcement}
+                    candidateSlot={matchingSlot}
                     matchScore={evaluation.matchScore}
                     matchedReasons={evaluation.matchedReasons}
                     missingReasons={evaluation.missingReasons}
@@ -1844,6 +1867,7 @@ interface AnnouncementCardProps {
   onToggleSave: (id: string) => void;
   onOpenCriteria: (item: Announcement) => void;
   matchScore?: number;
+  candidateSlot?: number;
   matchedReasons?: string[];
   missingReasons?: string[];
   matchedPositionCount?: number;
@@ -1858,12 +1882,14 @@ function AnnouncementCard({
   onToggleSave,
   onOpenCriteria,
   matchScore,
+  candidateSlot,
   matchedReasons,
   missingReasons,
   matchedPositionCount,
   totalPositionCount,
   scoreMargin,
 }: AnnouncementCardProps) {
+  const detailHref = '/ilan/' + encodeURIComponent(item.id) + (candidateSlot && candidateSlot > 1 ? '?candidate=' + candidateSlot : '');
   const daysLeft = getDeadlineDaysLeft(item.deadlineAt);
   const isUrgent = item.status === 'acik' && daysLeft >= 0 && daysLeft <= 3;
   const countdownText =
@@ -1996,7 +2022,7 @@ function AnnouncementCard({
 
           <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug">
             <Link
-              href={`/ilan/${item.id}`}
+              href={detailHref}
               className="hover:text-[#b91c1c] dark:hover:text-[#ef4444] transition-colors"
             >
               {item.title}
@@ -2081,7 +2107,7 @@ function AnnouncementCard({
             </button>
 
             <Link
-              href={`/ilan/${item.id}`}
+              href={detailHref}
               className="min-h-[44px] px-3 py-2 bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-[#dc2626] dark:hover:bg-[#b91c1c] text-white text-xs font-bold inline-flex items-center"
             >
               Detay

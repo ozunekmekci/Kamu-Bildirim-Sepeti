@@ -1,3 +1,4 @@
+import { isFollowupNotice } from '../src/modules/announcements/followup';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -462,8 +463,10 @@ export async function runSyncRemote(
   // Cycle through pending detail records so an unreadable first page cannot starve the rest.
   const offset = v2.items.length ? Math.floor(Date.now() / 300_000) % v2.items.length : 0;
   const candidates = [...v2.items.slice(offset), ...v2.items.slice(0, offset)]
-    .filter((item) => item.enrichmentStatus !== 'enriched' && item.status === 'acik' &&
-      (item.noticeType ?? 'ilan') === 'ilan');
+    .filter((item) => item.enrichmentStatus !== 'enriched' && (
+      (item.status === 'acik' && (item.noticeType ?? 'ilan') === 'ilan') ||
+      (isFollowupNotice(item) && Date.parse(item.sourceListedOn ?? item.publishedAt) > Date.now() - 30 * 86_400_000)
+    ));
   const [kkEnriched, pdfEnriched] = await Promise.all([
     enrichKariyerBatch(candidates, options.enrichLimit, fetchFn, skipIds),
     enrichPdfBatch(candidates, {

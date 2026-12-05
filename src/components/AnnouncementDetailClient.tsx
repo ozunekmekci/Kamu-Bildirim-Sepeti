@@ -31,7 +31,8 @@ import {
   resolveOfficialLink,
   resolveVerifiedSourceUrl,
 } from '@/modules/announcements/official-link';
-import type { MatchEvaluation } from '@/modules/db/types';
+import { AnnouncementUpdates } from './AnnouncementUpdates';
+import type { AnnouncementUpdate, MatchEvaluation } from '@/modules/db/types';
 
 export interface AnnouncementDetailClientProps {
   announcement: Announcement;
@@ -104,6 +105,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
     announcement: Announcement;
     positions: AnnouncementPosition[];
   } | null>(null);
+  const [updates, setUpdates] = useState<AnnouncementUpdate[]>([]);
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -123,8 +125,10 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
 
   useEffect(() => {
     let active = true;
+    const candidate = new URLSearchParams(window.location.search).get('candidate');
+    const query = candidate === '2' || candidate === '3' ? '?candidate=' + candidate : '';
     Promise.all([
-      fetch(`/api/announcements/${encodeURIComponent(announcement.id)}`, { cache: 'no-store' }),
+      fetch(`/api/announcements/${encodeURIComponent(announcement.id)}${query}`, { cache: 'no-store' }),
       fetch('/api/auth/me', { cache: 'no-store' }),
     ])
       .then(async ([detailRes, meRes]) => {
@@ -140,6 +144,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
             announcement?: Announcement;
             positions?: AnnouncementPosition[];
             saved?: boolean;
+            updates?: AnnouncementUpdate[];
             match?: MatchEvaluation | null;
             canUseProfileMatch?: boolean;
           };
@@ -156,6 +161,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
               positions: nextPositions,
             });
           }
+          setUpdates(data.updates ?? []);
           if (typeof data.saved === 'boolean') setIsSaved(data.saved);
           if (data.match) setMatchEval(data.match);
           if (authed && data.canUseProfileMatch === false) {
@@ -643,6 +649,9 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Profil Uygunluk Dökümü
           </h2>
+          <div id="ilan-degisiklikleri" className="scroll-mt-24">
+            <AnnouncementUpdates announcement={detail} updates={updates} />
+          </div>
           {matchEval ? (
             <div className="space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-3 font-bold text-slate-900 dark:text-slate-100 tabular-nums">
@@ -716,6 +725,23 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
                           >
                             {mp.eligible ? 'Uygun' : mp.unknownReasons?.length ? 'İnceleme Gerekli' : 'Uyumsuz'}
                           </span>
+                        </div>
+                        <div className="w-full space-y-1">
+                          {(mp.matchedReasons ?? []).map((reason, index) =>
+                            <p key={'yes-' + index}>Sağlanıyor · {reason}</p>)}
+                          {mp.missingReasons.map((reason, index) =>
+                            <p key={'no-' + index}>Eksik · {reason}</p>)}
+                          {(mp.unknownReasons ?? []).map((reason, index) =>
+                            <p key={'unknown-' + index}>Kontrol edin · {reason}</p>)}
+                          {positions.find((position) => position.id === mp.id)?.criteria?.evidence?.map((entry, index) => (
+                            <blockquote key={index} className="border-l border-slate-400 pl-2">
+                              <p>{entry.excerpt}</p>
+                              <a className="inline-flex min-h-[44px] items-center underline"
+                                href={entry.url ?? resolveOfficialLink(detail).href} target="_blank" rel="noreferrer">
+                                {entry.url && entry.page ? 'Resmî PDF, sayfa ' + entry.page : 'Resmî kaynak'}
+                              </a>
+                            </blockquote>
+                          ))}
                         </div>
                       </div>
                     ))}

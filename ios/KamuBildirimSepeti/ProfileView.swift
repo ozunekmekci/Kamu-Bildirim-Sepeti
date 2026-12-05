@@ -7,6 +7,13 @@ struct ProfileView: View {
     var onOpenSettings: () -> Void = {}
 
     @FocusState private var focusedField: Field?
+    @State private var candidateSlot = 1
+    @State private var candidates: [NamedCandidate] = []
+    @State private var allowCandidates = false
+    @State private var candidateName = ""
+    @State private var candidateAlerts = true
+    @State private var confirmingDelete = false
+    @State private var mainProfile: CandidateProfile?
     @State private var education = ""
     @State private var scoreType = ""
     @State private var score = ""
@@ -37,13 +44,34 @@ struct ProfileView: View {
                     .listRowBackground(Color.clear)
                 }
             } else if loaded {
+                if allowCandidates {
+                    Section("Aday profilleri") {
+                        Picker("Düzenlenen profil", selection: $candidateSlot) {
+                            Text("Ana profil").tag(1)
+                            ForEach([2, 3], id: \.self) { slot in
+                                Text(candidates.first(where: { $0.slot == slot })?.name ?? "Yeni aday profili \(slot)").tag(slot)
+                            }
+                        }
+                        .disabled(saving)
+                        .onChange(of: candidateSlot) { _, slot in selectCandidate(slot) }
+                        if candidateSlot != 1 {
+                            TextField("Profil adı", text: $candidateName)
+                            Toggle("Yeni ilan bildirimlerine dahil et", isOn: $candidateAlerts)
+                            if candidates.contains(where: { $0.slot == candidateSlot }) {
+                                Button("Aday profilini sil", role: .destructive) { confirmingDelete = true }
+                                    .disabled(saving)
+                            }
+                        }
+                    }
+                }
                 Section {
                     NavigationLink {
-                        MatchedAnnouncementsView()
+                        MatchedAnnouncementsView(candidateSlot: candidateSlot)
                     } label: {
                         Label("Bana uygun ilanlar", systemImage: "sparkles")
                             .fontWeight(.medium)
                     }
+                    .disabled(candidateSlot != 1 && !candidates.contains(where: { $0.slot == candidateSlot }))
                 } header: {
                     Text("Kişisel eşleşme")
                 }
@@ -194,6 +222,9 @@ struct ProfileView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .confirmationDialog("Aday profili silinsin mi?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Aday profilini sil", role: .destructive) { Task { await deleteCandidate() } }
+        }
         .navigationTitle("Profil")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -257,18 +288,49 @@ struct ProfileView: View {
         newInstitution = ""
     }
 
+    private func selectCandidate(_ slot: Int) {
+        let candidate = candidates.first(where: { $0.slot == slot })
+        let profile = slot == 1 ? mainProfile : candidate?.profile
+        candidateName = candidate?.name ?? ""
+        candidateAlerts = candidate?.alertsEnabled ?? true
+        message = nil
+        education = profile?.educationLevel ?? ""
+        scoreType = profile?.kpssScoreType ?? ""
+        score = profile?.kpssScore.map { $0.formatted(.number.grouping(.never)) } ?? ""
+        city = profile?.residenceCity ?? ""
+        watch = profile?.watchPreferences ?? .empty
+    }
+
+    private func deleteCandidate() async {
+        let slot = candidateSlot
+        guard slot != 1, !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            _ = try await account.portal.delete(RemoveResponse.self, ["profile", "candidates"],
+                query: [URLQueryItem(name: "slot", value: String(slot))])
+            candidates.removeAll { $0.slot == slot }
+            candidateSlot = 1
+        } catch {
+            message = Portal.message(for: error)
+        }
+    }
+
     private func load() async {
         loading = true
         message = nil
         defer { loading = false }
         do {
-            let response = try await account.portal.read(ProfileResponse.self, ["profile"])
+            async let profile = account.portal.read(ProfileResponse.self, ["profile"])
+            async let named = try? account.portal.read(NamedCandidatesResponse.self, ["profile", "candidates"])
+            let response = try await profile
+            let available = await named
             try Task.checkCancellation()
-            education = response.profile?.educationLevel ?? ""
-            scoreType = response.profile?.kpssScoreType ?? ""
-            score = response.profile?.kpssScore.map { $0.formatted(.number.grouping(.never)) } ?? ""
-            city = response.profile?.residenceCity ?? ""
-            watch = response.profile?.watchPreferences ?? .empty
+            mainProfile = response.profile
+            candidates = available?.profiles ?? []
+            allowCandidates = available?.canAddProfiles ?? false
+            if !allowCandidates { candidateSlot = 1 }
+            selectCandidate(candidateSlot)
             loaded = true
         } catch {
             if !Task.isCancelled && !Portal.isCancelled(error) { message = Portal.message(for: error) }
@@ -296,7 +358,21 @@ struct ProfileView: View {
             watchPreferences: watch
         )
         do {
-            _ = try await account.portal.write(ProfileResponse.self, ["profile"], method: "PUT", body: input)
+            if candidateSlot == 1 {
+                let result = try await account.portal.write(ProfileResponse.self, ["profile"], method: "PUT", body: input)
+                mainProfile = result.profile
+            } else {
+                let name = candidateName.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, name.count <= 48 else {
+                    message = "1 ile 48 karakter arasında bir profil adı girin."
+                    return
+                }
+                let result = try await account.portal.write(NamedCandidateReceipt.self, ["profile", "candidates"],
+                    method: "PUT", body: NamedCandidateInput(slot: candidateSlot, name: name,
+                        alertsEnabled: candidateAlerts, profile: input))
+                candidates.removeAll { $0.slot == result.candidate.slot }
+                candidates.append(result.candidate)
+            }
             saveCount += 1
             message = "Profil ve takip tercihleri kaydedildi."
         } catch {

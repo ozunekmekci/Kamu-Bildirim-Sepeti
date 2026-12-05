@@ -1,3 +1,4 @@
+import { isFollowupNotice, officialReferences } from './followup';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { computeStatus, extractAttr, extractCriteriaFromText, OFFICIAL_SOURCE_URLS, stripTags } from './parsers';
 import {
@@ -31,6 +32,7 @@ function verifiedDate(raw: string): string | null {
 }
 
 export function addVerifiedApplicationDates(item: Announcement, detail: string, today: string): Announcement {
+  if (isFollowupNotice(item)) return { ...item, noticeReferences: officialReferences(detail) };
   if (item.noticeType !== 'ilan') return item;
   const text = detail.toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ');
   const namedPublication = text.match(new RegExp(`(?:resmî|resmi) gazete yayım tarihi\\s*[: ]\\s*(${exactDate})`, 'u'));
@@ -165,5 +167,7 @@ export async function readSupplementalSource(
 }
 
 export function supplementalCheckDue(checkpoint: SourceCheckpoint | undefined, now = new Date()): boolean {
-  return !checkpoint || Date.parse(checkpoint.lastCheckedAt) <= now.getTime() - 25 * 60_000;
+  if (!checkpoint) return true;
+  const delayMinutes = checkpoint.lastError?.includes('HTTP 429') ? 60 : 25;
+  return Date.parse(checkpoint.lastCheckedAt) <= now.getTime() - delayMinutes * 60_000;
 }

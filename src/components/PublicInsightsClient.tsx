@@ -1,5 +1,7 @@
 'use client';
 
+import { sourceHealth } from '@/modules/announcements/source-health';
+
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -65,7 +67,6 @@ const SYNC_SOURCE_LABELS: Record<string, string> = {
   yerel_yonetimler: 'Yerel Yönetimler Genel Müdürlüğü',
 };
 
-const STALE_THRESHOLD_MS = 60 * 60 * 1000;
 type SyncCheckpoint = SourceCheckpoint & {
   latestListingSample?: { id: string; sourceListedOn: string; firstIngestedAt: string } | null;
 };
@@ -87,25 +88,17 @@ function getCheckpointHealth(cp: SourceCheckpoint, nowMs: number): {
   isWarning: boolean;
   reason: string | null;
 } {
-  const err = typeof cp.lastError === 'string' ? cp.lastError.trim() : '';
-  if (err.length > 0) {
-    return { isWarning: true, reason: err };
-  }
-  const checkedMs = Date.parse(cp.lastCheckedAt);
-  if (Number.isNaN(checkedMs)) {
-    return { isWarning: true, reason: 'Kontrol zamanı doğrulanamadı' };
-  }
-  if (nowMs - checkedMs > STALE_THRESHOLD_MS) {
-    return { isWarning: true, reason: 'Son kontrol 60 dakikadan eski' };
-  }
-  const lastSuccessfulFetchMs = Date.parse(cp.lastSuccessfulFetchAt ?? '');
-  const lastSuccessfulIngestMs = Date.parse(cp.lastSuccessfulIngestAt ?? '');
-  if (!Number.isFinite(lastSuccessfulFetchMs) || !Number.isFinite(lastSuccessfulIngestMs)) {
+  if (cp.lastError?.trim()) return { isWarning: true, reason: cp.lastError };
+  const checkedAt = Date.parse(cp.lastCheckedAt);
+  if (!Number.isFinite(checkedAt)) return { isWarning: true, reason: 'Kontrol zamanı doğrulanamadı' };
+  if (nowMs - checkedAt > 60 * 60_000) return { isWarning: true, reason: 'Son kontrol 60 dakikadan eski' };
+
+  const health = sourceHealth(cp.source, cp, nowMs);
+  if (health.status === 'unverified') {
     return { isWarning: true, reason: 'Başarılı çekim ve aktarım henüz doğrulanmadı' };
   }
-  const maximumAgeMinutes = cp.source === 'sbb' || cp.source === 'kariyer_kapisi' ? 12 : 60;
-  if (nowMs - Math.min(lastSuccessfulFetchMs, lastSuccessfulIngestMs) > maximumAgeMinutes * 60_000) {
-    return { isWarning: true, reason: 'Başarılı çekim veya aktarım ' + maximumAgeMinutes + ' dakikadan eski' };
+  if (health.status === 'stale') {
+    return { isWarning: true, reason: 'Başarılı çekim veya aktarım ' + health.limitMinutes + ' dakikadan eski' };
   }
   return { isWarning: false, reason: null };
 }

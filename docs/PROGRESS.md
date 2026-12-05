@@ -4,6 +4,14 @@
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Aday Takibi, Ek Profiller ve Android Paketi
+
+- `0008_candidate_followup.sql` değişiklik geçmişini, belge işaretlerini, kaynak detay kontrolünü ve hesap başına iki ek profil yuvasını D1'e ekler. Doğrulanmış son tarih değişiklikleri önceki ve yeni tarihi taşır. Sonraki duyurular kurum ve asıl ilana açık bağlantıyla ilişkilendirilir. Kayıtlı ilan olayları Web Push hedefi başına kalıcı teslim kaydı kullanır.
+- Web ve iOS'ta belge hazırlığı, ilan geçmişi ve kadro şartı kanıtları var. PDF sayfası çıkarılabiliyorsa bağlantı sayfayı işaret eder. Premium ek profiller ayrı eşleşir ve yeni ilan bildiriminde eşleşen profil adları yer alır.
+- Kaynak durum API'si son tam çekimin ve D1'e aktarımın yaşını ayrı kaynak için raporlar. İlan.gov.tr 429 sonrasında 60 dakika bekler. [Bağımsız GitHub çalıştırması](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47542817952) SBB'de 403, Kariyer Kapısı'nda RSS geri dönüşü gösterdi.
+- Yerel D1 HTTP provasında iki hesabın belge işaretleri, ücretsiz hesap kısıtı, Premium aday seçimi, eski ve yeni son tarih, doğrulanmış iptal ve tekrar aktarımı geçti. 439 test, lint, TypeScript ve Chromium denetimi geçti.
+- [Android projesi](../android/README.md) Gradle 8.13 ve API 36 ile test APK'si ile imzasız sürüm AAB'si üretti. APK imzası ve paket metadatası doğrulandı. Play sertifika parmak izi, mağaza ve fiziksel telefon doğrulaması açık.
+
 ## Altı Resmî Kaynak ve Başvuru Durumu
 
 - İlan.gov.tr, Cloudflare Browser Run ile Kamu-Akademik Personel listesinden okunur. Başvuru aralığı yalnızca ilanın kendi metninde iki tarih açıkça bulunabiliyorsa kaydedilir. Yerel Yönetimler duyuruları bakanlığın listesinde belediye ve işe alım işaretleriyle ayrılır. Son tarihi doğrulanmayan ilanlar açık ilan ve bildirim adayı sayılmaz.

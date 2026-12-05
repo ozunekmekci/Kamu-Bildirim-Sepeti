@@ -1,3 +1,5 @@
+import { evaluateAnnouncementMatch } from '@/modules/matching';
+import { updateDescription, updateTitle } from '@/modules/announcements/followup';
 import type { Announcement } from '@/modules/announcements/types';
 import { getUserBillingState } from '@/modules/billing';
 import type { DatabaseAdapter, PushSubscriptionRecord } from '@/modules/db/types';
@@ -364,12 +366,20 @@ export async function dispatchPushForNewAnnouncements(
     const subscriptions = await db.listPushSubscriptionsByUser(user.id);
     if (subscriptions.length === 0) continue;
     const profile = prefs.instantNewAnnouncements ? await db.getProfile(user.id) : null;
+    const namedProfiles = prefs.instantNewAnnouncements
+      ? (await db.listNamedProfiles(user.id)).filter(({ alertsEnabled }) => alertsEnabled) : [];
     const searches = (await db.listSavedSearches(user.id)).filter((search) => search.notifyPush);
     for (const item of candidates) {
       const match = getAlertReason(item, prefs, profile, searches);
-      if (!match) continue;
-      const { body, officialUrl } = getAlertText(item, match.reason);
-      const title = match.searchName ? 'Kamu Bildirim Sepeti: ' + match.searchName : 'Kamu Bildirim Sepeti: Yeni İlan';
+      const namedMatches = namedProfiles.flatMap((candidate) => {
+        const evaluation = evaluateAnnouncementMatch(candidate.profile, item);
+        return evaluation.eligible ? [candidate.name] : [];
+      });
+      if (!match && namedMatches.length === 0) continue;
+      const reason = [match?.reason, namedMatches.length && ('Uygun profiller: ' + namedMatches.join(', '))]
+        .filter(Boolean).join('\n');
+      const { body, officialUrl } = getAlertText(item, reason);
+      const title = match?.searchName ? 'Kamu Bildirim Sepeti: ' + match.searchName : 'Kamu Bildirim Sepeti: Yeni İlan';
       for (const sub of subscriptions) {
         const key = { userId: user.id, announcementId: item.id, channel: 'push' as const, destinationId: sub.id };
         let gone = false;
@@ -388,11 +398,41 @@ export async function dispatchPushForNewAnnouncements(
         sentCount += 1;
         await db.recordReminderLog({
           id: generateId(), userId: user.id, announcementId: item.id,
-          reminderType: match.searchId ? 'push_saved_search:' + match.searchId : 'push_new_announcement',
+          reminderType: match?.searchId ? 'push_saved_search:' + match.searchId : 'push_new_announcement',
           sentAt: referenceDate.toISOString(),
         });
       }
     }
   }
   return { processedUsers: usersWithPrefs.length, sentCount, prunedCount };
+}
+
+export async function dispatchSavedAnnouncementUpdates(
+  db: DatabaseAdapter,
+  adapter: WebPushAdapter,
+  now = new Date(),
+): Promise<number> {
+  if (adapter.providerName === 'noop') return 0;
+  const pending = await db.listPendingUpdatePush(now.toISOString(), new Date(now.getTime() - 7 * 86_400_000).toISOString());
+  let sent = 0;
+  for (const { update, subscription, title, officialUrl } of pending) {
+    const key = {
+      userId: subscription.userId, announcementId: update.announcementId, channel: 'push' as const,
+      destinationId: subscription.id + ':update:' + update.id,
+    };
+    let gone = false;
+    const delivered = await attemptAlertDelivery(db, key, now, async () => {
+      const response = await adapter.sendNotification(subscription, {
+        title: updateTitle(update),
+        body: [title, updateDescription(update)].filter(Boolean).join('\n'),
+        url: '/ilan/' + encodeURIComponent(update.announcementId) + '#ilan-degisiklikleri',
+        officialUrl, tag: await alertDeliveryId(key),
+      });
+      gone = Boolean(response.gone || response.statusCode === 404 || response.statusCode === 410);
+      return response.delivered;
+    });
+    if (gone) await db.deletePushSubscriptionByEndpoint(subscription.userId, subscription.endpoint);
+    if (delivered) sent += 1;
+  }
+  return sent;
 }

@@ -107,6 +107,22 @@ export async function PATCH(request: Request) {
 
   const body = await request.json().catch(() => null);
   const id = body?.announcementId;
+  if (typeof id === 'string' && id.trim() && body?.checklistItem !== undefined) {
+    const item = typeof body.checklistItem === 'string' ? body.checklistItem.trim() : '';
+    const checked = body.checked;
+    if (!item || item.length > 160 || typeof checked !== 'boolean') {
+      return NextResponse.json({ error: 'Geçerli bir belge adı girin.' }, { status: 400 });
+    }
+    try {
+      if (!await db.setChecklistItem(user.id, id, item, checked)) {
+        return NextResponse.json({ error: 'Kayıtlı ilan bulunamadı veya 30 belge sınırına ulaşıldı.' }, { status: 409 });
+      }
+      return NextResponse.json({ checklistItem: item, checked });
+    } catch (err) {
+      return handleUnexpectedSavedError('PATCH', err, 'Belge durumu kaydedilemedi.');
+    }
+  }
+
   const progress = body?.applicationProgress;
   if (typeof id !== 'string' || !id.trim() ||
       (progress !== 'saved' && progress !== 'preparing' && progress !== 'applied')) {

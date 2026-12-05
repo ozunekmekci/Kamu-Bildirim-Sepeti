@@ -1,3 +1,4 @@
+import { candidateForRequest } from '@/modules/matching/active-candidate';
 import { NextResponse } from 'next/server';
 import { enrichAnnouncementOnDemand } from '@/modules/announcements/service';
 import { getUserBillingState } from '@/modules/billing';
@@ -29,6 +30,7 @@ export async function GET(
   const enriched = await enrichAnnouncementOnDemand(db, found);
   const positions =
     enriched.positions ?? (await db.listAnnouncementPositions(enriched.id));
+  const updates = await db.listAnnouncementUpdates(enriched.id);
   const announcement = {
     ...enriched,
     positions,
@@ -41,6 +43,7 @@ export async function GET(
       {
         announcement,
         positions,
+        updates,
         saved: false,
         match: null,
         canUseProfileMatch: false,
@@ -56,12 +59,16 @@ export async function GET(
     db.listSavedAnnouncementIds(user.id),
   ]);
 
-  const evaluation = evaluateAnnouncementMatch(profile, announcement, true);
+  const candidate = await candidateForRequest(db, user.id, profile, request, billing.entitlements.canUseProfileMatch);
+  if (!candidate) return NextResponse.json({ error: 'Aday profili bulunamadı.' }, { status: 404 });
+  const evaluation = evaluateAnnouncementMatch(candidate.profile, announcement, true);
 
   return NextResponse.json(
     {
       announcement,
       positions,
+      updates,
+      candidateName: candidate.name,
       saved: savedIds.includes(announcement.id),
       match: billing.entitlements.canUseProfileMatch ? evaluation : null,
       canUseProfileMatch: billing.entitlements.canUseProfileMatch,

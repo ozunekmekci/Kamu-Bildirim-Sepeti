@@ -1,3 +1,4 @@
+import { monitoredSources, sourceHealth } from '@/modules/announcements/source-health';
 import { NextResponse } from 'next/server';
 import type { AnnouncementStatusRow } from '@/modules/db';
 import { getDb } from '@/modules/db';
@@ -51,6 +52,7 @@ export async function GET() {
       lastRun: runs[0] ?? null,
       runs,
       checkpoints: alignedCheckpoints,
+      sourceHealth: monitoredSources.map((source) => sourceHealth(source, checkpoints.find((cp) => cp.source === source))),
       liveSummary: {
         openCount,
         totalCount: allItems.length,

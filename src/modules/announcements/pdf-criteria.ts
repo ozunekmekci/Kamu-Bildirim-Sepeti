@@ -1,3 +1,4 @@
+import { isFollowupNotice, officialReferences } from './followup';
 import { canVerifyRequirements } from './requirements-review';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { extractCriteriaFromText, extractQuota } from './parsers';
@@ -361,7 +362,17 @@ export function enrichAnnouncementFromPdfText(
   const requirementsReviewed = titlesInNotice.length === 1 &&
     titlesInNotice[0].pattern.test(baseAnnouncement.title.toLocaleLowerCase('tr-TR')) &&
     pdfCriteria.educationLevels.length <= 1 && canVerifyRequirements(pdfCriteria, cleanedText);
+  const evidence = rawText.split('\f').flatMap((pageText, index) => {
+    const line = pageText.split(/\r?\n/).map((entry) => entry.trim().replace(/ {2,}/g, ' '))
+      .find((entry) => /\bKPSS\b|[Pp](?:3|93|94)\b|mezun|öğrenim|sertifika|nitelik/iu.test(entry));
+    if (!line) return [];
+    const page = index + 1;
+    const url = /\.pdf(?:[?#]|$)/i.test(baseAnnouncement.sourceUrl)
+      ? baseAnnouncement.sourceUrl.split('#')[0] + '#page=' + page : undefined;
+    return [{ excerpt: line.slice(0, 220), page, ...(url ? { url } : {}) }];
+  }).slice(0, 5);
   const mergedCriteria: AnnouncementCriteria = {
+    evidence,
     requirementsReviewed,
     educationLevels: mergedEducationLevels,
     kpssScoreTypes: mergedKpssScoreTypes,
@@ -452,6 +463,7 @@ export function enrichAnnouncementFromPdfText(
 
   return {
     ...baseAnnouncement,
+    ...(isFollowupNotice(baseAnnouncement) ? { noticeReferences: officialReferences(cleanedText) } : {}),
     city: resolvedCity,
     quota: resolvedQuota,
     applyUrl: resolvedApplyUrl,

@@ -167,7 +167,61 @@ struct SavedResponse: Decodable {
 struct SavedEntry: Decodable, Identifiable {
     let announcement: Announcement
     var applicationProgress: ApplicationProgress?
+    var checklist: [String]?
+    let updates: [AnnouncementUpdate]?
     var id: String { announcement.id }
+}
+
+struct ChecklistChange: Encodable {
+    let announcementId: String
+    let checklistItem: String
+    let checked: Bool
+}
+
+struct ChecklistReceipt: Decodable {
+    let checklistItem: String
+    let checked: Bool
+}
+
+struct AnnouncementUpdate: Decodable, Identifiable {
+    let id: Int
+    let kind: String
+    let previousValue: String?
+    let currentValue: String?
+    let officialUrl: String
+
+    var title: String {
+        switch kind {
+        case "deadline": "Son başvuru tarihi değişti"
+        case "requirements": "Başvuru şartları değişti"
+        case "correction": "Resmî düzeltme yayımlandı"
+        case "cancellation": "İlan iptal edildi"
+        default: "Başvuruyla ilgili yeni duyuru"
+        }
+    }
+
+    var text: String? {
+        if kind == "deadline", let previousValue, let currentValue {
+            let before = previousValue.split(separator: "-").reversed().joined(separator: ".")
+            let after = currentValue.split(separator: "-").reversed().joined(separator: ".")
+            return "\(before) → \(after)"
+        }
+        if kind == "requirements" {
+            if previousValue != currentValue {
+                return "Asgari KPSS puanı \(previousValue ?? "belirtilmemiş") → \(currentValue ?? "belirtilmemiş")"
+            }
+            return "Güncel şartları resmî metinden kontrol edin."
+        }
+        return currentValue
+    }
+
+    var url: URL? {
+        guard let url = URL(string: officialUrl), url.scheme == "https" else { return nil }
+        if url.host?.hasSuffix("kamuilan.sbb.gov.tr") == true && url.path.lowercased().contains("ilandetay.aspx") {
+            return URL(string: "https://kamuilan.sbb.gov.tr/")
+        }
+        return url
+    }
 }
 
 enum ApplicationProgress: String, CaseIterable, Codable {
@@ -216,6 +270,25 @@ struct WatchPreferences: Codable, Equatable {
         institutions = try c.decodeIfPresent([String].self, forKey: .institutions) ?? []
     }
 }
+
+struct NamedCandidate: Decodable, Identifiable {
+    let slot: Int
+    let name: String
+    let alertsEnabled: Bool
+    let profile: CandidateProfile
+    var id: Int { slot }
+}
+struct NamedCandidatesResponse: Decodable {
+    let profiles: [NamedCandidate]
+    let canAddProfiles: Bool
+}
+struct NamedCandidateInput: Encodable {
+    let slot: Int
+    let name: String
+    let alertsEnabled: Bool
+    let profile: ProfileInput
+}
+struct NamedCandidateReceipt: Decodable { let candidate: NamedCandidate }
 
 struct ProfileResponse: Decodable { let profile: CandidateProfile? }
 struct CandidateProfile: Decodable {
@@ -513,7 +586,14 @@ struct Announcement: Decodable, Identifiable {
 
 struct VerifiedSource: Decodable { let source: String; let url: String }
 
+struct QualificationEvidence: Decodable {
+    let excerpt: String
+    let page: Int?
+    let url: URL?
+}
+
 struct Criteria: Decodable {
+    let evidence: [QualificationEvidence]?
     let summaryLines: [String]?
     let requirementsReviewed: Bool?
     let minKpssScore: Double?
@@ -541,6 +621,7 @@ struct Position: Decodable, Identifiable {
     let city: String
     let quota: Int?
     let requirementsSummary: String
+    let criteria: Criteria?
 }
 
 struct Match: Decodable {
@@ -554,12 +635,15 @@ struct Match: Decodable {
 
 struct PositionMatch: Decodable {
     let id: String
+    let matchedReasons: [String]?
     let eligible: Bool
     let missingReasons: [String]
     let unknownReasons: [String]?
 }
 
 struct DetailResponse: Decodable {
+    let updates: [AnnouncementUpdate]?
+    let candidateName: String?
     let announcement: Announcement
     let positions: [Position]
     let saved: Bool

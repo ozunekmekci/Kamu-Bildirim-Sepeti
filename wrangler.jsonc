@@ -30,6 +30,13 @@
       "migrations_dir": "migrations"
     }
   ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
+  },
   "triggers": {
     "crons": [
       "*/5 * * * *"

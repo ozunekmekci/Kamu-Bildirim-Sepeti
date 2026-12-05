@@ -1,3 +1,4 @@
+import { resolveOfficialLink } from '@/modules/announcements/official-link';
 import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
 import { filterAnnouncements } from '@/modules/announcements/filters';
 import { INITIAL_ANNOUNCEMENTS } from '@/modules/announcements/seed';
@@ -15,6 +16,10 @@ import {
 } from './d1-adapter';
 import type {
   AnnouncementStatusRow,
+  AnnouncementUpdate,
+  CandidateSlot,
+  NamedCandidateProfile,
+  PendingUpdatePush,
   ApplicationProgress,
   AuthToken,
   AuthTokenPurpose,
@@ -38,6 +43,18 @@ import type {
 } from './types';
 
 const turkeyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
+
+function hasValidDeadline(item: Announcement): boolean {
+  const time = Date.parse(item.deadlineAt);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === item.deadlineAt &&
+    item.deadlineAt > item.publishedAt;
+}
+
+function criteriaSnapshot(item: Announcement): string {
+  const { summaryLines, extractedTextExcerpt, evidence, ...criteria } = item.criteria;
+  void [summaryLines, extractedTextExcerpt, evidence];
+  return JSON.stringify(criteria);
+}
 
 function clonePosition(pos: AnnouncementPosition): AnnouncementPosition {
   return {
@@ -93,6 +110,11 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   private userIdByEmail = new Map<string, string>();
   private sessions = new Map<string, Session>();
   private authTokens = new Map<string, AuthToken>();
+  private detailReviews = new Map<string, string>();
+  private namedProfiles = new Map<string, Map<CandidateSlot, NamedCandidateProfile>>();
+  private checklist = new Map<string, Set<string>>();
+  private updates: AnnouncementUpdate[] = [];
+  private linkedNotices = new Set<string>();
   private profiles = new Map<string, UserProfile>();
   private announcements = new Map<string, Announcement>();
   private positionsByAnnouncement = new Map<string, AnnouncementPosition[]>();
@@ -224,6 +246,10 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     if (!existing) return false;
 
     this.users.delete(userId);
+    this.namedProfiles.delete(userId);
+    for (const key of this.checklist.keys()) {
+      if (key.startsWith(userId + ':')) this.checklist.delete(key);
+    }
     this.userIdByEmail.delete(existing.email);
 
     for (const [tokenHash, session] of this.sessions.entries()) {
@@ -356,7 +382,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     const includePositions = filter?.includePositions !== false;
     const related = filter?.relatedListings;
     const all = Array.from(this.announcements.values()).filter((item) => !related ||
-      related.deadlines.includes(item.deadlineAt) ||
+      related.deadlines.includes(item.deadlineAt) || related.sourceUrls.includes(item.sourceUrl) ||
       item.verifiedSources?.some((ref) => related.sourceUrls.includes(ref.url))).filter((item) =>
       !filter?.forAlerts || (item.status === 'acik' && !item.isDemo &&
         (item.noticeType ?? 'ilan') === 'ilan' && item.enrichmentStatus === 'enriched' &&
@@ -493,7 +519,27 @@ export class MemoryDbAdapter implements DatabaseAdapter {
           id: existingByExt.id,
           firstIngestedAt: existingByExt.firstIngestedAt,
           sourceListedOn: cloned.sourceListedOn ?? existingByExt.sourceListedOn,
+          cancellationUrl: existingByExt.cancellationUrl,
+          ...(existingByExt.cancellationUrl ? { status: 'kapali' } : {}),
         });
+        const current = this.announcements.get(existingByExt.id)!;
+        if (!current.isDemo && current.noticeType === 'ilan' && !current.cancellationUrl && current.source === existingByExt.source) {
+          const store = (kind: AnnouncementUpdate['kind'], previousValue: string | null, currentValue: string | null) => {
+            this.updates.push({ id: this.updates.length + 1, announcementId: current.id,
+              kind, previousValue, currentValue, officialUrl: current.sourceUrl, createdAt: new Date().toISOString() });
+          };
+          if (['kariyer_kapisi', 'sbb', 'ilan_gov'].includes(current.source) &&
+              current.deadlineAt !== existingByExt.deadlineAt &&
+              hasValidDeadline(current) && hasValidDeadline(existingByExt)) {
+            store('deadline', existingByExt.deadlineAt, current.deadlineAt);
+          }
+          if (current.sourceUrl === existingByExt.sourceUrl && current.criteria.requirementsReviewed &&
+              existingByExt.criteria.requirementsReviewed && criteriaSnapshot(current) !== criteriaSnapshot(existingByExt)) {
+            const before = existingByExt.criteria.minKpssScore;
+            const after = current.criteria.minKpssScore;
+            store('requirements', before == null ? null : String(before), after == null ? null : String(after));
+          }
+        }
         updated += 1;
       } else {
         this.announcements.set(item.id, cloneAnnouncement({
@@ -631,6 +677,84 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     };
   }
 
+  async listTrackedDetailsDue(before: string): Promise<string[]> {
+    const ids = new Set([...this.saved.values()].map((item) => item.announcementId));
+    return [...ids].filter((id) => {
+      const item = this.announcements.get(id);
+      return item && item.status === 'acik' && !item.isDemo && item.noticeType === 'ilan' &&
+        ['sbb', 'kariyer_kapisi', 'iskur'].includes(item.source) && (this.detailReviews.get(id) ?? '') < before;
+    }).sort((a, b) => (this.detailReviews.get(a) ?? '').localeCompare(this.detailReviews.get(b) ?? '')).slice(0, 12);
+  }
+
+  async markDetailsReviewed(ids: string[], now: string): Promise<void> {
+    for (const id of ids) {
+      if ((this.detailReviews.get(id) ?? '') < now) this.detailReviews.set(id, now);
+    }
+  }
+
+  async listNamedProfiles(userId: string): Promise<NamedCandidateProfile[]> {
+    return structuredClone([...(this.namedProfiles.get(userId)?.values() ?? [])]).sort((a, b) => a.slot - b.slot);
+  }
+
+  async upsertNamedProfile(userId: string, candidate: NamedCandidateProfile): Promise<void> {
+    const profiles = this.namedProfiles.get(userId) ?? new Map();
+    profiles.set(candidate.slot, structuredClone(candidate));
+    this.namedProfiles.set(userId, profiles);
+  }
+
+  async deleteNamedProfile(userId: string, slot: CandidateSlot): Promise<boolean> {
+    return this.namedProfiles.get(userId)?.delete(slot) ?? false;
+  }
+
+  async setChecklistItem(userId: string, announcementId: string, item: string, checked: boolean): Promise<boolean> {
+    const key = `${userId}:${announcementId}`;
+    if (!this.saved.has(key)) return false;
+    const items = this.checklist.get(key) ?? new Set();
+    if (checked && !items.has(item) && items.size >= 30) return false;
+    if (checked) items.add(item);
+    else items.delete(item);
+    this.checklist.set(key, items);
+    return true;
+  }
+
+  async listAnnouncementUpdates(announcementId: string): Promise<AnnouncementUpdate[]> {
+    return this.updates.filter((update) => update.announcementId === announcementId).slice(-20).reverse();
+  }
+
+  async recordLinkedNotice(announcementId: string, notice: Announcement, now: string): Promise<void> {
+    const parent = this.announcements.get(announcementId);
+    const key = JSON.stringify([announcementId, notice.id]);
+    if (!parent || parent.isDemo || this.linkedNotices.has(key)) return;
+    this.linkedNotices.add(key);
+    const kind = notice.noticeType === 'iptal' ? 'cancellation' :
+      notice.noticeType === 'duzeltme' ? 'correction' : 'followup';
+    this.updates.push({ id: this.updates.length + 1, announcementId, kind, previousValue: null,
+      currentValue: notice.title, officialUrl: notice.sourceUrl, createdAt: now });
+    if (kind === 'cancellation' && !parent.cancellationUrl) {
+      this.announcements.set(announcementId, { ...parent, cancellationUrl: notice.sourceUrl, status: 'kapali' });
+    }
+  }
+
+  async listPendingUpdatePush(now: string, since: string): Promise<PendingUpdatePush[]> {
+    const pending: PendingUpdatePush[] = [];
+    for (const update of this.updates) {
+      const parent = this.announcements.get(update.announcementId);
+      if (!parent || update.createdAt < since) continue;
+      for (const subscription of this.pushSubscriptions.values()) {
+        const saved = this.saved.get(`${subscription.userId}:${parent.id}`);
+        if (!saved || saved.createdAt > update.createdAt || subscription.createdAt > update.createdAt) continue;
+        const key = JSON.stringify([subscription.userId, parent.id, 'push', `${subscription.id}:update:${update.id}`]);
+        const delivery = this.alertDeliveries.get(key);
+        if (delivery && (delivery.sent || delivery.due > now)) continue;
+        pending.push({ update, subscription, title: parent.title, officialUrl: resolveOfficialLink({
+          source: parent.source, sourceUrl: update.officialUrl, verifiedSources: parent.verifiedSources,
+        }).href });
+        if (pending.length >= 30) return pending;
+      }
+    }
+    return pending;
+  }
+
   async listSavedAnnouncementIds(userId: string): Promise<string[]> {
     return Array.from(this.saved.values())
       .filter((r) => r.userId === userId)
@@ -649,6 +773,8 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       if (announcement) {
         results.push({
           savedAt: record.createdAt,
+          checklist: [...(this.checklist.get(`${record.userId}:${record.announcementId}`) ?? [])].sort(),
+          updates: (await this.listAnnouncementUpdates(record.announcementId)).slice(0, 5),
           applicationProgress: record.applicationProgress ?? 'saved',
           announcement: withApplicationStatus(cloneAnnouncement(announcement)),
         });
@@ -679,6 +805,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
 
   async removeSavedAnnouncement(userId: string, announcementId: string): Promise<boolean> {
     const key = `${userId}:${announcementId}`;
+    this.checklist.delete(key);
     return this.saved.delete(key);
   }
 

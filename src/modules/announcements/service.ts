@@ -1,3 +1,4 @@
+import { recordOfficialFollowups } from './followup';
 import type { DatabaseAdapter } from '@/modules/db/types';
 import { enrichKariyerKapisiDetail, fetchAllOfficialSourcesV2, type FetchAllOfficialV2Options } from './connectors';
 import {
@@ -213,6 +214,7 @@ export async function syncOfficialSourcesV2(
       isDemo: false,
     }));
     const upsertRes = await db.upsertAnnouncements(normalizedItems);
+    await recordOfficialFollowups(db, normalizedItems);
     inserted = upsertRes.inserted;
     updated = upsertRes.updated;
 

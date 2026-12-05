@@ -1,3 +1,4 @@
+import { recordOfficialFollowups } from '@/modules/announcements/followup';
 import { NextResponse } from 'next/server';
 import { listAlertCandidates } from '@/modules/tracking/announcement-alerts';
 import { saveIngestedSourceCheckpoints } from '@/modules/announcements/filters';
@@ -58,7 +59,12 @@ export async function GET(request: Request) {
   }
 
   const db = await getDb();
-  const enrichedIds = await db.listEnrichedAnnouncementIds();
+  const [previouslyEnriched, reviewIds] = await Promise.all([
+    db.listEnrichedAnnouncementIds(),
+    db.listTrackedDetailsDue(new Date(Date.now() - 6 * 3_600_000).toISOString()),
+  ]);
+  const due = new Set(reviewIds);
+  const enrichedIds = previouslyEnriched.filter((id) => !due.has(id));
 
   return NextResponse.json(
     {
@@ -119,6 +125,12 @@ export async function POST(request: Request) {
       return { ...item, isDemo: false, positions: persist ? positions : undefined };
     });
   const upsertRes = await db.upsertAnnouncements(incomingItems, { persistPositions: true });
+
+  await recordOfficialFollowups(db, incomingItems);
+  if (body.stage === 'details') {
+    await db.markDetailsReviewed(incomingItems.filter((item) => item.enrichmentStatus === 'enriched')
+      .map((item) => item.id), startedAt);
+  }
 
   const checkpoints = (Array.isArray(body.checkpoints) ? body.checkpoints : []).filter(
     (cp): cp is SourceCheckpoint => Boolean(cp) && typeof cp.source === 'string' &&

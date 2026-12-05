@@ -24,7 +24,9 @@ struct CalendarDeadline: Identifiable {
 
 struct CalendarDeadlineEditor: UIViewControllerRepresentable {
     let deadline: CalendarDeadline
-    let onDismiss: () -> Void
+    let store: EKEventStore
+    let existingEvent: EKEvent?
+    let onDismiss: (String?) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onDismiss: onDismiss)
@@ -32,15 +34,16 @@ struct CalendarDeadlineEditor: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> EKEventEditViewController {
         let controller = EKEventEditViewController()
-        let store = context.coordinator.store
         let announcement = deadline.announcement
-        let event = EKEvent(eventStore: store)
-        event.title = "\(announcement.title) (son başvuru)"
+        let event = existingEvent ?? EKEvent(eventStore: store)
+        if existingEvent == nil {
+            event.title = "\(announcement.title) (son başvuru)"
+            event.url = announcement.shareURL
+            event.notes = "\(announcement.institution)\n\nSon başvuru saatini resmî ilandan kontrol edin.\n\(Portal.bindingNotice)"
+        }
         event.isAllDay = true
         event.startDate = deadline.start
         event.endDate = deadline.end
-        event.url = announcement.shareURL
-        event.notes = "\(announcement.institution)\n\nSon başvuru saatini resmî ilandan kontrol edin.\n\(Portal.bindingNotice)"
 
         controller.eventStore = store
         controller.event = event
@@ -51,10 +54,9 @@ struct CalendarDeadlineEditor: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: EKEventEditViewController, context: Context) {}
 
     final class Coordinator: NSObject, EKEventEditViewDelegate {
-        let store = EKEventStore()
-        let onDismiss: () -> Void
+        let onDismiss: (String?) -> Void
 
-        init(onDismiss: @escaping () -> Void) {
+        init(onDismiss: @escaping (String?) -> Void) {
             self.onDismiss = onDismiss
         }
 
@@ -62,7 +64,7 @@ struct CalendarDeadlineEditor: UIViewControllerRepresentable {
             _ controller: EKEventEditViewController,
             didCompleteWith action: EKEventEditViewAction
         ) {
-            onDismiss()
+            onDismiss(action == .saved ? controller.event?.eventIdentifier : nil)
         }
     }
 }
