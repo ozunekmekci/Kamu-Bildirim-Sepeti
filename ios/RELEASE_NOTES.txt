@@ -1,5 +1,3 @@
-Yenilikler (v0.3.1):
-- Profilde KPSS puanı klavyesi düzeltildi: Klavye üstüne Bitti ve Temizle düğmeleri eklendi, Kaydet'e basınca veya ekranı kaydırınca sayısal klavye otomatik kapanıyor.
-- KPSS puanı satırına kalıcı etiket ve tek dokunuşla temizleme düğmesi eklendi; yanlışlıkla dokunulduğunda değer girmeden kolayca çıkılabiliyor.
-- Ayarlar ekranında sürüm numarası otomatik gösteriliyor ve klavye kaydırarak kapatılabiliyor.
-- Geçici sunucu yoğunluklarına karşı ilan akışı otomatik tek seferlik yeniden deneme ile güçlendirildi.
+Yenilikler (v0.4.0)
+- Kayıtlı ilanlar son başvuru tarihine göre sıralanıyor. Bugün ve önümüzdeki yedi gün içinde kapanacak ilanları listenin başında görebilirsiniz.
+- İlan detayındaki Takvime ekle düğmesi, son başvuru günü için iPhone takviminde bir etkinlik taslağı açıyor. Taslağı düzenleyip kaydedebilirsiniz.

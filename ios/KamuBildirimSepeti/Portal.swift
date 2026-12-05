@@ -144,6 +144,25 @@ struct SavedResponse: Decodable {
     let savedIds: [String]?
     let limit: Int?
     let plan: String?
+
+    func groupedByDeadline(on date: Date = .now) -> (endingSoon: [SavedEntry], remaining: [SavedEntry]) {
+        var dated: [(entry: SavedEntry, deadline: Date)] = []
+        var undated: [SavedEntry] = []
+        for entry in items {
+            if let deadline = entry.announcement.upcomingDeadline(on: date) {
+                dated.append((entry, deadline))
+            } else {
+                undated.append(entry)
+            }
+        }
+
+        let calendar = Announcement.applicationCalendar
+        let today = calendar.startOfDay(for: date)
+        let soon = calendar.date(byAdding: .day, value: 7, to: today) ?? today
+        let sorted = dated.sorted { $0.deadline < $1.deadline }
+        let endingSoon = sorted.prefix { $0.deadline <= soon }
+        return (endingSoon.map(\.entry), sorted.dropFirst(endingSoon.count).map(\.entry) + undated)
+    }
 }
 struct SavedEntry: Decodable, Identifiable {
     let announcement: Announcement
@@ -288,6 +307,12 @@ struct Announcement: Decodable, Identifiable {
     private static let trTimeZone = TimeZone(identifier: "Europe/Istanbul") ?? .current
     private static let trLocale = Locale(identifier: "tr_TR")
 
+    static let applicationCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = trTimeZone
+        return calendar
+    }()
+
     private static let isoDayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
@@ -317,8 +342,17 @@ struct Announcement: Decodable, Identifiable {
 
     private static func parseDay(_ raw: String) -> Date? {
         let prefix = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10))
-        guard prefix.count == 10 else { return nil }
-        return isoDayFormatter.date(from: prefix)
+        guard prefix.count == 10, let date = isoDayFormatter.date(from: prefix),
+              isoDayFormatter.string(from: date) == prefix else { return nil }
+        return date
+    }
+
+    func upcomingDeadline(on date: Date = .now) -> Date? {
+        guard status == "acik" || status == "yaklasan", cancellationUrl == nil,
+              noticeType != "iptal", noticeType != "sonuc",
+              let deadline = Self.parseDay(deadlineAt),
+              deadline >= Self.applicationCalendar.startOfDay(for: date) else { return nil }
+        return deadline
     }
 
     var formattedPublished: String {
@@ -333,8 +367,7 @@ struct Announcement: Decodable, Identifiable {
 
     var shortDeadline: String {
         guard let date = Self.parseDay(deadlineAt) else { return deadlineAt }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = Self.trTimeZone
+        let cal = Self.applicationCalendar
         let currentYear = cal.component(.year, from: Date())
         let targetYear = cal.component(.year, from: date)
         return targetYear == currentYear
@@ -343,12 +376,10 @@ struct Announcement: Decodable, Identifiable {
     }
 
     var daysRemaining: Int? {
-        guard status == "acik", cancellationUrl == nil, let deadline = Self.parseDay(deadlineAt) else { return nil }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = Self.trTimeZone
-        let today = cal.startOfDay(for: Date())
-        let target = cal.startOfDay(for: deadline)
-        return cal.dateComponents([.day], from: today, to: target).day
+        let now = Date()
+        guard status == "acik", let deadline = upcomingDeadline(on: now) else { return nil }
+        let cal = Self.applicationCalendar
+        return cal.dateComponents([.day], from: cal.startOfDay(for: now), to: deadline).day
     }
 
     var deadlineBadge: (text: String, urgent: Bool)? {

@@ -4,6 +4,12 @@
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## iOS Başvuru Takibi
+
+- `0.4.0 (5)` ilk paketinde kayıtlı ilanlar geçerli son başvuru tarihine göre sıralanır. Bugün ve sonraki yedi gün içindeki son tarihler üst grupta görünür. İlan detayındaki Takvime ekle düğmesi, son başvuru günü için düzenlenebilir tam gün etkinliği açar.
+- 429 test, lint, TypeScript, Next.js ve Worker derlemesi ile Chromium denetimi geçti. macOS cihaz paketi ve SideStore yayını sırada.
+- Zamanlanmış uzak aktarımda SBB HTTP 403 döndü. Kariyer Kapısı API isteği RSS'e düştü. [GitHub Actions kaydı](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47499542654)
+
 ## Canlı Worker Onarımı
 
 - 4 Aralık 23:45 ve 23:50 TSİ turlarında öncelikli aktarım HTTP 503 aldı. `wrangler tail` durum/aktarım uç noktalarında `exceededCpu` (1102), ana sayfada `components.ComponentMod.handler is not a function` kaydetti. Uzak D1 salt okunur sorguya cevap verdi.

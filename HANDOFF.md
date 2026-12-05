@@ -1,11 +1,12 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-05 11:20 +03:00
-- **Status:** READY (Canli Worker 865b1c3e IST/FRA CPU asimi olmadan 200; iOS v0.3.1 SideStore yayinda)
-- **Branch / Checkpoint:** `main` @ `9bdebde` uzerine `HANDOFF.md` guncellemesi; `origin/main` ile esitlenecek.
+- **Updated:** 2026-12-05 14:08 +03:00
+- **Status:** WIP (iOS basvuru takibinin ilk paketi)
+- **Branch / Checkpoint:** `codex/ios-basvuru-takibi` @ `f75cf56`, `origin/main` ile ayni baslangic noktasi.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker surumu `865b1c3e-c7bb-4f05-b201-6ba073f5c859`, Cron `*/5 * * * *`.
 - **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0006`).
 - **Verified Commands:**
+  - iOS takip degisiklikleriyle `npx vitest run --no-file-parallelism` (42 dosya, 429 test), `npm run lint`, `npx tsc --noEmit`, `npm run build`, `CIRCLE_NODE_TOTAL=1 npm run build:worker` ve `node scripts/browser-audit.mjs` gecti.
   - `npx vitest run --no-file-parallelism`: 42/42 dosya, 429/429 test gecti (`39.27s`, `EXIT=0`)
   - `npm run lint`, `npx tsc --noEmit`, `npm run build` (52 rota, `--webpack`), `CIRCLE_NODE_TOTAL=1 npm run build:worker`: `EXIT=0`
   - Canli Worker (`865b1c3e-c7bb-4f05-b201-6ba073f5c859`): 18/18 `IST` & `FRA` probu 2xx/401 (0 HTTP 500), `kbs-priority-source.service` 0 hata (140 kayit guncellendi), `wrangler tail` 21 olayda 0 hata/istisna.
@@ -14,9 +15,11 @@
 
 ## Current Goal
 
-Kullanicinin SideStore uzerinden iOS `v0.3.1` kablosuz guncellemesini dogrulamasi ve `docs/ROADMAP.md` altindaki Faz 9 Sprint 2 ile yeni hesap/profil ozelliklerine devam edilmesi.
+Kullanici SideStore uzerinden kablosuz guncellemeyi dogruladi. Ilk iOS basvuru takibi paketi, kayitli ilanlari son basvuru tarihine gore siralama ve ilan detayindan takvime ekleme. Baslangic saglik kontrolunde 429 test ve lint gecti. Plan: [Mobil Yayin](docs/ROADMAP.md#mobil-yayın).
 
 ## Completed Since Last Handoff
+
+- **iOS basvuru takibi `v0.4.0 (5)` (yerel):** `Portal.swift` ve `AnnouncementsView.swift` kayitli ilanlari aktif son tarihe gore grupluyor. `CalendarDeadlineEditor.swift` iOS takvim duzenleyicisinde yerel tam gun etkinligi aciyor. Derleme ve SideStore yayini bekliyor.
 
 - **IST 10ms CPU Asimi & Webpack Modul Zehirlenmesi Duzeltmesi (`src/modules/announcements/filters.ts`, `src/modules/db/{d1,memory}-adapter.ts`, `src/app/api/{announcements,cron/ingest}/route.ts`):** `filters.ts` ayristirilarak auth/ilan API rotalarindan `connectors`/`parsers` yuklenmesi kaldirildi; `listAnnouncements` icinde `includePositions: false` hafif sayac yolu, paralel 50'li kadro sorgusu, `listEnrichedAnnouncementIds()`, hedefli `upsertAnnouncements` sorgusu ve `pruneNoisyAndDemoProductionRows` projektiyonu eklendi.
 - **iOS v0.3.1 (build 4) (`ios/KamuBildirimSepeti/{ProfileView,SettingsView,Portal,AnnouncementsView}.swift`, `ios/RELEASE_NOTES.txt`):** KPSS puani alanina kalici etiket, tek dokunusla temizleme, klavye ustu `Bitti`/`Temizle` araci, `Kaydet` ve kaydirmada klavye kapatma, dinamik surum numarasi ve `Portal.read` 500-504 tek seferlik yeniden denemesi eklendi.
@@ -30,13 +33,14 @@ Kullanicinin SideStore uzerinden iOS `v0.3.1` kablosuz guncellemesini dogrulamas
 
 ## Known Risks / Open Blockers
 
+- Son zamanlanmis bagimsiz GitHub aktarimi (`47499542654`) SBB'de HTTP 403 aldi, Kariyer Kapisi API istegi RSS'e dustu. Iki kaynagin tam aktarimi icin bilgisayardan bagimsiz calisma henuz dogrulanmadi.
 - Ucretsiz Apple ID SideStore uygulamasi 7 gunde bir Wi-Fi + LocalDevVPN uzerinden kablosuz yenilenir.
 - `gh` CLI varsayilan deposu SSH remote icin `-R ozunekmekci/Kamu-Bildirim-Sepeti` bayragi gerektirir.
 
 ## Next Atomic Steps
 
-1. Kullanicinin SideStore uzerinden `v0.3.1 (4)` guncellemesi sonrasi ilani ve Profil KPSS klavyesini dogrulamasi.
-2. `docs/ROADMAP.md` icindeki siraya gore Faz 9 Sprint 2 veya yeni planlanan hesap/coklu profil ozelliklerinden (sifre sifirlama, e-posta onayi, Premium 2./3. profil ve adlandirma) ilkinin tasarimina baslamak.
+1. `codex/ios-basvuru-takibi` icin macOS cihaz paketi derlemesini dogrula, sonrasinda `main` ile SideStore yayinini ve paket ozetini kontrol et.
+2. Faz 9 Sprint 2 kapsaminda SBB ve Kariyer Kapisi aktariminin bilgisayardan bagimsiz surekliligini dogrula. Sonraki mobil paket basvuru durumu takibi.
 
 ## Copy-Paste Resume Prompt
 

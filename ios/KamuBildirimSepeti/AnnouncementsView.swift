@@ -560,6 +560,7 @@ struct AnnouncementDetail: View {
     @State private var copiedInstitution = false
     @State private var loadError: String?
     @State private var saveError: String?
+    @State private var calendarDeadline: CalendarDeadline?
 
     var body: some View {
         Group {
@@ -594,6 +595,15 @@ struct AnnouncementDetail: View {
                         LabeledContent("Kaynak", value: item.sourceName)
                         LabeledContent("Başvuru başlangıcı", value: item.formattedPublished).monospacedDigit()
                         LabeledContent("Son başvuru", value: item.formattedDeadline).monospacedDigit()
+                        if let deadline = CalendarDeadline(announcement: item) {
+                            Button {
+                                calendarDeadline = deadline
+                            } label: {
+                                Label("Takvime ekle", systemImage: "calendar.badge.plus")
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                        }
                         if let quota = item.quota {
                             LabeledContent("Kontenjan", value: quota.formatted()).monospacedDigit()
                         }
@@ -733,6 +743,9 @@ struct AnnouncementDetail: View {
             }
         }
         .task(id: account.user?.email) { await load() }
+        .sheet(item: $calendarDeadline) { deadline in
+            CalendarDeadlineEditor(deadline: deadline) { calendarDeadline = nil }
+        }
         .alert(
             "Kayıtlı ilanlar",
             isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })
@@ -778,28 +791,20 @@ struct SavedView: View {
     var body: some View {
         List {
             if let savedResponse, account.user != nil, !savedResponse.items.isEmpty {
-                Section {
-                    ForEach(savedResponse.items) { entry in
-                        NavigationLink {
-                            AnnouncementDetail(id: entry.id)
-                        } label: {
-                            AnnouncementRow(announcement: entry.announcement, isSaved: true)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                Task { await remove(id: entry.id) }
-                            } label: {
-                                Label("Kaldır", systemImage: "bookmark.slash")
-                            }
-                        }
-                    }
-                } header: {
-                    Text("\(savedResponse.items.count) kayıtlı ilan")
-                        .textCase(nil)
-                } footer: {
-                    if let limit = savedResponse.limit {
-                        Text("Ücretsiz planda \(savedResponse.items.count) / \(limit) kayıt hakkı kullanılıyor.")
-                    }
+                let groups = savedResponse.groupedByDeadline()
+                if !groups.endingSoon.isEmpty {
+                    savedSection(
+                        groups.endingSoon,
+                        title: "Son tarihi yaklaşanlar",
+                        summary: groups.remaining.isEmpty ? savedResponse : nil
+                    )
+                }
+                if !groups.remaining.isEmpty {
+                    savedSection(
+                        groups.remaining,
+                        title: groups.endingSoon.isEmpty ? "Son başvuru sırası" : "Diğer kayıtlı ilanlar",
+                        summary: savedResponse
+                    )
                 }
             }
         }
@@ -843,6 +848,35 @@ struct SavedView: View {
         ) {
             Button("Tamam", role: .cancel) { removeError = nil }
         } message: { Text(removeError ?? "") }
+    }
+
+    private func savedSection(_ entries: [SavedEntry], title: String, summary: SavedResponse?) -> some View {
+        Section {
+            ForEach(entries) { entry in
+                NavigationLink {
+                    AnnouncementDetail(id: entry.id)
+                } label: {
+                    AnnouncementRow(announcement: entry.announcement, isSaved: true)
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        Task { await remove(id: entry.id) }
+                    } label: {
+                        Label("Kaldır", systemImage: "bookmark.slash")
+                    }
+                }
+            }
+        } header: {
+            Text(title).textCase(nil)
+        } footer: {
+            if let summary {
+                if let limit = summary.limit {
+                    Text("Ücretsiz planda \(summary.items.count) / \(limit) kayıt hakkı kullanılıyor.")
+                } else {
+                    Text("\(summary.items.count) kayıtlı ilan")
+                }
+            }
+        }
     }
 
     private func load() async {
