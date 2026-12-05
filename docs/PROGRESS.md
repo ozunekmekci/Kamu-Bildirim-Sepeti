@@ -10,7 +10,10 @@
 - Web ve iOS'ta belge hazırlığı, ilan geçmişi ve kadro şartı kanıtları var. PDF sayfası çıkarılabiliyorsa bağlantı sayfayı işaret eder. Premium ek profiller ayrı eşleşir ve yeni ilan bildiriminde eşleşen profil adları yer alır.
 - Kaynak durum API'si son tam çekimin ve D1'e aktarımın yaşını ayrı kaynak için raporlar. İlan.gov.tr 429 sonrasında 60 dakika bekler. [Bağımsız GitHub çalıştırması](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47542817952) SBB'de 403, Kariyer Kapısı'nda RSS geri dönüşü gösterdi.
 - Yerel D1 HTTP provasında iki hesabın belge işaretleri, ücretsiz hesap kısıtı, Premium aday seçimi, eski ve yeni son tarih, doğrulanmış iptal ve tekrar aktarımı geçti. 439 test, lint, TypeScript ve Chromium denetimi geçti.
-- [Android projesi](../android/README.md) Gradle 8.13 ve API 36 ile test APK'si ile imzasız sürüm AAB'si üretti. APK imzası ve paket metadatası doğrulandı. Play sertifika parmak izi, mağaza ve fiziksel telefon doğrulaması açık.
+- 21.36 TSİ'de Worker `33e2d7ea-4d7c-4d4c-99ea-81606cd16b10` ve D1 `0008` canlıdaydı. Canlı kabul provasında iki geçici hesapla belge izolasyonu, Premium erişimi ve ayrı aday eşleşmesi geçti. Geçici hesaplar silindi. 21.40 TSİ üretim Cron 36 kayıtla başarılı oldu. İlan.gov.tr son başarılı çekimi yaklaşık 260 dakika eski olduğu için gecikmeli göründü.
+- Yerel öncelikli çalıştırıcının kodu `3b67375` revizyonuna alındı. 21.37 TSİ turunda 138 kayıt güncellendi. SBB ve Kariyer Kapısı tam çekim yaptı. Bilgisayardan bağımsız aktarımda SBB 403 ve Kariyer Kapısı RSS sorunu devam ediyor.
+- [SideStore iOS 0.5.0 (7) yayını](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47554865260) geçti. Yayından indirilen IPA, paket kimliği, sürüm, boyut ve SHA-256 açısından SideStore kaydıyla eşleşti. SHA-256 `7e9dbac62c66e4fa5dac9d82e4fb16067e5138737180546534778e1e7213064f`.
+- [Android projesi](../android/README.md) Gradle 8.13 ve API 36 ile test APK'si ile imzasız sürüm AAB'si üretti. APK imzası ve paket metadatası doğrulandı, test APK'si Android 36 emülatörüne kuruldu. Emülatörün sistem arayüzü yanıt vermediğinden tam açılış denetimi tamamlanmadı. Play sertifika parmak izi, mağaza ve fiziksel telefon doğrulaması açık.
 
 ## Altı Resmî Kaynak ve Başvuru Durumu
 
