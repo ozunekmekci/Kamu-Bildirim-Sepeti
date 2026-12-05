@@ -10,6 +10,8 @@
 - Yeni kaynak kayıtları kendi resmî liste kimlikleriyle yinelenmez. Kurum, normalize edilmiş başlık ve son başvuru tarihi tek bir mevcut ilanla doğrulanmış eşleşme verdiğinde o ilana bağlantı eklenir. Düzeltme ve iptaller ayrı duyuru olarak korunur.
 - Web ve iOS'ta başvuru durumu hesaba kaydedilir. Başvuruldu olarak işaretli kayıtlar son başvuru hatırlatmasından çıkarılır. iOS, profil eşleşmesi ayrıntısını kadro satırlarında gösterir.
 - Cloudflare provasında iki yeni kaynakta ilk listeden 12'şer satır okundu. Aynı bağımsız provada SBB HTTP 403, Kariyer Kapısı API zaman aşımı, RSS HTTP 200 döndü. Yerel Yönetimler ek belgesi HTTPS zincir hatası verdi.
+- 5 Aralık 14:40 TSİ üretim turunda iki yeni kaynak 12'şer kayıt çekti. D1'de 11 yeni İlan.gov.tr ve 12 Yerel Yönetimler kaydı oluştu. Selçuk Üniversitesi'nin 21 Aralık son tarihli duyurusu ikinci kayıt açmadan mevcut Kariyer Kapısı kaydına bağlandı.
+- 434 test, lint, TypeScript, Next.js, Worker ve Chromium denetimi geçti. Canlı API'de başvuru durumları kaydedilip tekrar okundu. iOS `0.4.1 (6)` SideStore'da ve IPA özeti kaynak kaydıyla eşleşiyor. [iOS yayın kaydı](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47515374003)
 
 ## iOS Başvuru Takibi
 

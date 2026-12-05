@@ -1,11 +1,15 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-05 14:12 +03:00
-- **Status:** WIP (basvuru durumu, alti resmi kaynak ve kisisel bildirimler)
-- **Branch / Checkpoint:** `codex/kaynaklar-ve-aday-takibi` @ `76640da`. Baslangicta 429 test ve lint gecti.
-- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker surumu `865b1c3e-c7bb-4f05-b201-6ba073f5c859`, Cron `*/5 * * * *`.
-- **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0006`).
+- **Updated:** 2026-12-05 14:41 +03:00
+- **Status:** READY (Worker ve iOS yayinda, yeni kaynaklarin ilk Cron aktarimi dogrulandi)
+- **Branch / Checkpoint:** `main` ve `codex/kaynaklar-ve-aday-takibi` icin uygulama revizyonu `cf44399`. Bu kayit sonraki belge commit'idir.
+- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker surumu `bbeeb8ca-7dc3-4094-b62c-909232fe765e`, Cron `*/5 * * * *`.
+- **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0007`).
 - **Verified Commands:**
+  - `npx vitest run --no-file-parallelism`: 43 dosya, 434 test gecti. Lint, TypeScript, Next.js (54 rota), Worker derlemesi ve Chromium denetimi gecti.
+  - Canli ve onizleme API: 401, kayitli olmayan ilan 404, kaydet, `preparing`, `applied`, `saved` oku/yaz, kaydi kaldir ve gecici test hesabini sil akislari gecti.
+  - [iOS `0.4.1 (6)` yayini](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47515374003) basarili. SideStore ve indirilen IPA eslesiyor. SHA-256 `06305ef784366f9b5bf2cbe4c3d15f768f4ce142cc3db60958b7666f553361a6`.
+  - 14:40 TSİ üretim Cron: ilan.gov.tr ve Yerel Yönetimler 12'şer kayıt okudu ve ikisi de D1'e yazıldı. 23 yeni birincil kayıt, Selçuk Üniversitesi için mevcut Kariyer Kapısı kaydına bir ilan.gov.tr bağlantısı (21.12.2026). Altı kaynak [canlı durumda](https://kpssportal.ozunekmekci.workers.dev/api/sync/status) görüldü.
   - iOS takip degisiklikleriyle `npx vitest run --no-file-parallelism` (42 dosya, 429 test), `npm run lint`, `npx tsc --noEmit`, `npm run build`, `CIRCLE_NODE_TOTAL=1 npm run build:worker` ve `node scripts/browser-audit.mjs` gecti.
   - Swift 6.2 ile tarih mantigi Istanbul, Los Angeles ve Auckland saat dilimlerinde dogrulandi. Yedi gun siniri, ayni tarih sirasi, gecersiz ve iptal tarihleri, yerel tam gun etkinligi gecti.
   - macOS arm64 derlemesi [dalda](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47512985667) ve [main'de](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47513132036) gecti. SideStore kaynagi ve indirilen IPA surum, build, paket kimligi, boyut ve SHA-256 acisindan eslesiyor. SHA-256 `4544d555c3f53fe18521721650307c730015fa5ee4005e965959e07b111f65fd`.
@@ -21,7 +25,7 @@ Kullanici SideStore uzerinden kablosuz guncellemeyi onceki surumde dogruladi. Il
 
 ## Completed Since Last Handoff
 
-- Yerelde: iOS/Web basvuru durumlari, `0007_application_tracking.sql`, iki yeni resmi kaynak ve dogrulanmis kopyalar icin kaynak baglantisi birlestirme. Fiziksel iPhone, canli Worker ve SideStore dogrulamasi bekliyor.
+- Yayinda: iOS/Web basvuru durumlari, `0007_application_tracking.sql`, iki yeni resmi kaynak ve dogrulanmis kopyalar icin kaynak baglantisi birlestirme. Fiziksel iPhone dogrulamasi bekliyor.
 - Cloudflare onizlemesi Yerel Yonetimler listesini (12) ve Browser Run ile ilan.gov.tr personel listesini (12) dogruladi. Selcuk Universitesi ilan metninde `04.12.2026` ile `21.12.2026` araligi okundu. Yerel Yonetimler belge alan adinin TLS yaniti `526`; kesin tarihi okunmayan duyurular acik ilana ya da bildirime donusturulmuyor.
 - **iOS basvuru takibi `v0.4.0 (5)`:** `Portal.swift` ve `AnnouncementsView.swift` kayitli ilanlari aktif son tarihe gore grupluyor. `CalendarDeadlineEditor.swift` iOS takvim duzenleyicisinde yerel tam gun etkinligi aciyor.
 
@@ -43,8 +47,8 @@ Kullanici SideStore uzerinden kablosuz guncellemeyi onceki surumde dogruladi. Il
 
 ## Next Atomic Steps
 
-1. Tum kapilari calistir, D1 `0007` ve Cloudflare uretim yayini sonrasi iki kaynagin checkpoint ve ilanlarini dogrula. iOS `0.4.1 (6)` SideStore paketini kontrol et.
-2. Fiziksel iPhone uzerinde basvuru durumu ve takvim akislarini dogrula. SBB ve Kariyer Kapisi tam taramasinin bilgisayardan bagimsizligi ve bildirim cihaz teslimi acik.
+1. Fiziksel iPhone uzerinde `0.4.1 (6)` basvuru durumu ve takvim akislarini dogrula. Kisisel Web Push'ta uygun kadro, il ve unvan tercihlerine gore gercek cihaz teslimini test et.
+2. Yerel Yonetimler ek belgesinin HTTPS zinciri duzeldikten sonra resmi son tarih alimini dogrula. SBB ve Kariyer Kapisi tam taramasinin bilgisayardan bagimsizligi acik.
 
 ## Copy-Paste Resume Prompt
 

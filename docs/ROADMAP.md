@@ -14,6 +14,7 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 - [x] Çoklu unvan, görev ili, bölge ve isteğe bağlı kurum tercihleri ile aynı kadroda uygunluk kontrolü
 - [x] Yerel ve uzak aktarım yollarında yayın listesinin kadro ayrıntılarından önce D1'e yazılması, tamamlanan kadronun sonraki turda değerlendirilmesi
 - [x] Web Push hedefi başına kalıcı teslim kaydı, geçici hata sonrası yeniden deneme ve yinelenen çalışmalarda tek gönderim
+- [ ] Adayın il, unvan ve kadro uygunluğuna göre kişiye özel Web Push teslimini gerçek cihazda doğrula. Tamamlanmış başvuruların son tarih hatırlatmalarını ve yerel iOS bildirim kanalını ayrıca doğrula.
 - [ ] Kesintisiz kaynak erişimi olan sürekli çalışır sunucu ve uzun dönem kapsama ölçümü
 - [ ] Çok kadrolu PDF tabloları, doğrulanamayan özel şartlar ve güvenilir kaynaklar arası iptal bağlantıları
 
