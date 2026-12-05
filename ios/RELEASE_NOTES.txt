@@ -1,6 +1,5 @@
-Yenilikler (v0.3.0):
-- Görünüm: Ayarlar sekmesinden Sistem, Açık ve Koyu tema seçimi.
-- Yeni Profil sekmesi: Öğrenim, KPSS puanı, ikamet ili, çoklu unvan/şehir/bölge/kurum takip tercihleri ve Bana Uygun İlanlar.
-- Yeni Ayarlar sekmesi: Varsayılan akış filtreleri, bildirim tercihleri, kaynak sağlığı ve hesap yönetimi.
-- İlanlar akışı: 81 il şehir filtresi, sıralama seçenekleri (son başvuru, en yeni, kontenjan), temizlenebilir filtre etiketleri ve sağa kaydırarak kaydetme.
-- Kayıtlı ilan kaldırma: Web ile aynı sorgu ucu ve anlaşılır hata bildirimi.
+Yenilikler (v0.3.1):
+- Profilde KPSS puanı klavyesi düzeltildi: Klavye üstüne Bitti ve Temizle düğmeleri eklendi, Kaydet'e basınca veya ekranı kaydırınca sayısal klavye otomatik kapanıyor.
+- KPSS puanı satırına kalıcı etiket ve tek dokunuşla temizleme düğmesi eklendi; yanlışlıkla dokunulduğunda değer girmeden kolayca çıkılabiliyor.
+- Ayarlar ekranında sürüm numarası otomatik gösteriliyor ve klavye kaydırarak kapatılabiliyor.
+- Geçici sunucu yoğunluklarına karşı ilan akışı otomatik tek seferlik yeniden deneme ile güçlendirildi.

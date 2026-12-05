@@ -1195,4 +1195,183 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
     expect(writeSqls.some((sql) => sql.startsWith('INSERT INTO announcements'))).toBe(true);
     expect(writeSqls.some((sql) => sql.startsWith('INSERT INTO announcement_positions'))).toBe(false);
   });
+
+  it('uses lightweight position counts when includePositions is false', async () => {
+    const queries: string[] = [];
+    const annRow = {
+      id: 'sbb-count-1',
+      external_id: 'SBB-COUNT-1',
+      source: 'sbb',
+      source_name: 'SBB Kamu İlan',
+      source_url: 'https://kamuilan.sbb.gov.tr/',
+      institution: 'Test Kurumu',
+      title: 'Uzman Yardımcısı Alımı',
+      category: 'personel_alimi',
+      city: 'ANKARA',
+      status: 'acik',
+      published_at: '2026-11-20',
+      deadline_at: '2100-01-10',
+      quota: 4,
+      summary: 'Özet',
+      criteria_json: JSON.stringify({
+        educationLevels: ['lisans'],
+        kpssScoreTypes: ['P3'],
+        minKpssScore: 70,
+        cities: ['ANKARA'],
+        militaryRequired: false,
+        driverLicenses: [],
+        certificates: [],
+        qualificationCodes: [],
+        summaryLines: [],
+      }),
+      employment_type: 'memur_a',
+      notice_type: 'ilan',
+      exam_type: 'written_and_oral',
+      verified_sources_json: '[]',
+      enrichment_status: 'enriched',
+      is_demo: 0,
+    };
+    const makeStmt = (sql: string): D1PreparedStatementLike => ({
+      bind: () => makeStmt(sql),
+      first: async <T = Record<string, unknown>>() => ({ total: 1 }) as T,
+      all: async <T = Record<string, unknown>>() => {
+        if (sql.includes('GROUP BY announcement_id')) {
+          return { results: [{ announcement_id: 'sbb-count-1', cnt: 3 }] as T[] };
+        }
+        if (sql.includes('FROM announcements')) {
+          return { results: [annRow] as T[] };
+        }
+        return { results: [] as T[] };
+      },
+      run: async () => ({ success: true, meta: { changes: 1 } }),
+    });
+    const d1 = new D1Adapter({
+      prepare: (sql) => {
+        queries.push(sql);
+        return makeStmt(sql);
+      },
+      batch: async () => [],
+    });
+
+    const items = await d1.listAnnouncements({ status: 'hepsi', includePositions: false });
+    expect(items).toHaveLength(1);
+    expect(items[0].positions).toBeUndefined();
+    expect(items[0].positionsCount).toBe(3);
+    expect(queries.some((sql) => sql.includes('GROUP BY announcement_id'))).toBe(true);
+    expect(queries.some((sql) => sql.includes('SELECT * FROM announcement_positions'))).toBe(false);
+  });
+
+  it('lists enriched IDs without reading full criteria_json in D1Adapter.listEnrichedAnnouncementIds', async () => {
+    const queries: string[] = [];
+    const annRows = [
+      {
+        id: 'sbb-enriched-ok',
+        source: 'sbb',
+        status: 'acik',
+        notice_type: 'ilan',
+        published_at: '2026-11-20',
+        deadline_at: '2100-01-10',
+        enrichment_status: 'enriched',
+        is_demo: 0,
+        req_reviewed: 1,
+      },
+      {
+        id: 'kk-enriched-reviewed',
+        source: 'kariyer_kapisi',
+        status: 'acik',
+        notice_type: 'ilan',
+        published_at: '2026-11-20',
+        deadline_at: '2100-01-10',
+        enrichment_status: 'enriched',
+        is_demo: 0,
+        req_reviewed: 0,
+      },
+      {
+        id: 'kk-unreviewed-pos',
+        source: 'kariyer_kapisi',
+        status: 'acik',
+        notice_type: 'ilan',
+        published_at: '2026-11-20',
+        deadline_at: '2100-01-10',
+        enrichment_status: 'enriched',
+        is_demo: 0,
+        req_reviewed: 1,
+      },
+      {
+        id: 'sbb-pending-open',
+        source: 'sbb',
+        status: 'acik',
+        notice_type: 'ilan',
+        published_at: '2026-11-20',
+        deadline_at: '2100-01-10',
+        enrichment_status: 'pending',
+        is_demo: 0,
+        req_reviewed: null,
+      },
+      {
+        id: 'sbb-pending-closed',
+        source: 'sbb',
+        status: 'kapali',
+        notice_type: 'ilan',
+        published_at: '2026-10-01',
+        deadline_at: '2026-10-15',
+        enrichment_status: 'pending',
+        is_demo: 0,
+        req_reviewed: null,
+      },
+      {
+        id: 'sbb-19e513b2ca14a4ca',
+        source: 'sbb',
+        status: 'acik',
+        notice_type: 'ilan',
+        published_at: '2026-11-08',
+        deadline_at: '2100-01-10',
+        enrichment_status: 'pending',
+        is_demo: 0,
+        req_reviewed: null,
+      },
+      {
+        id: 'kk-2026-1',
+        source: 'kariyer_kapisi',
+        status: 'acik',
+        notice_type: 'ilan',
+        published_at: '2026-11-20',
+        deadline_at: '2100-01-10',
+        enrichment_status: 'enriched',
+        is_demo: 1,
+        req_reviewed: 1,
+      },
+    ];
+    const makeStmt = (sql: string): D1PreparedStatementLike => ({
+      bind: () => makeStmt(sql),
+      first: async <T = Record<string, unknown>>() => ({ total: annRows.length }) as T,
+      all: async <T = Record<string, unknown>>() => {
+        if (sql.includes('FROM announcement_positions')) {
+          return { results: [{ announcement_id: 'kk-unreviewed-pos' }] as T[] };
+        }
+        if (sql.includes('FROM announcements')) {
+          return { results: annRows as T[] };
+        }
+        return { results: [] as T[] };
+      },
+      run: async () => ({ success: true, meta: { changes: 1 } }),
+    });
+    const d1 = new D1Adapter({
+      prepare: (sql) => {
+        queries.push(sql);
+        return makeStmt(sql);
+      },
+      batch: async () => [],
+    });
+
+    const ids = await d1.listEnrichedAnnouncementIds();
+    expect(ids).toEqual([
+      'sbb-enriched-ok',
+      'kk-enriched-reviewed',
+      'sbb-pending-closed',
+      'sbb-19e513b2ca14a4ca',
+    ]);
+    expect(queries.some((sql) => /\bSELECT \* FROM announcements\b/i.test(sql))).toBe(false);
+    expect(queries.some((sql) => sql.includes("json_extract(criteria_json, '$.requirementsReviewed')"))).toBe(true);
+  });
 });

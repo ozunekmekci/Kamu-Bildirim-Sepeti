@@ -30,7 +30,7 @@ export async function generateStaticParams() {
 async function resolveSourceData(slug: string) {
   try {
     const db = await getDb();
-    const items = await db.listAnnouncements({ status: 'hepsi' });
+    const items = await db.listAnnouncements({ status: 'hepsi', includePositions: false });
     if (items.length > 0) {
       return getSourceLandingData(slug, items);
     }

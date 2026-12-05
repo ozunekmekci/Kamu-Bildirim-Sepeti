@@ -32,8 +32,8 @@ export {
   filterAnnouncements,
   getAnnouncementFacets,
   getDeadlineDaysLeft,
-  syncOfficialSources,
-} from './service';
+} from './filters';
+export { syncOfficialSources } from './service';
 export {
   SBB_PORTAL_URL,
   isSbbRefererProtectedUrl,

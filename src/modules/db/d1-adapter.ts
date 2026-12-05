@@ -1,12 +1,8 @@
 import type { WatchPreferences } from '@/data/locations';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
-import {
-  INITIAL_ANNOUNCEMENTS,
-  classifyAnnouncement,
-  filterAnnouncements,
-  isPublicRecruitmentResmiGazeteItem,
-} from '@/modules/announcements';
+import { filterAnnouncements } from '@/modules/announcements/filters';
+import { classifyAnnouncement, isPublicRecruitmentResmiGazeteItem } from '@/modules/announcements/taxonomy';
 import type {
   Announcement,
   AnnouncementCriteria,
@@ -404,7 +400,7 @@ function mapUserRow(row: Record<string, unknown>): StoredUser {
   };
 }
 
-function mapAnnouncementRow(row: Record<string, unknown>): Announcement {
+function mapAnnouncementRow(row: Record<string, unknown>, today?: string): Announcement {
   const id = String(row.id);
   const source = String(row.source) as Announcement['source'];
   const institution = String(row.institution);
@@ -462,7 +458,7 @@ function mapAnnouncementRow(row: Record<string, unknown>): Announcement {
     lastSeenAt: row.last_seen_at != null ? String(row.last_seen_at) : null,
     isDemo: row.is_demo != null ? Boolean(Number(row.is_demo)) : isLegacySeedId(id),
   };
-  return withApplicationStatus(item);
+  return withApplicationStatus(item, today);
 }
 
 function mapPositionRow(row: Record<string, unknown>): AnnouncementPosition {
@@ -582,6 +578,7 @@ export class D1Adapter implements DatabaseAdapter {
         if (countRow && Number(countRow.total) > 0) {
           return;
         }
+        const { INITIAL_ANNOUNCEMENTS } = await import('@/modules/announcements/seed');
         const now = new Date().toISOString();
         const stmts = INITIAL_ANNOUNCEMENTS.map((item) => {
           const cls = classifyAnnouncement({
@@ -925,7 +922,8 @@ export class D1Adapter implements DatabaseAdapter {
     const res = await this.db
       .prepare(`SELECT * FROM announcements ${filteredSql} ORDER BY published_at DESC`)
       .all<Record<string, unknown>>();
-    const all = (res.results ?? []).map(mapAnnouncementRow);
+    const today = turkeyDate.format(new Date());
+    const all = (res.results ?? []).map((row) => mapAnnouncementRow(row, today));
     const hasLive = all.some((item) => !isDemoAnnouncement(item));
     const shouldExcludeDemo =
       filter?.excludeDemo === true || (filter?.excludeDemo !== false && hasLive);
@@ -936,6 +934,23 @@ export class D1Adapter implements DatabaseAdapter {
 
     const filtered = filterAnnouncements(candidates, filter);
     if (filtered.length === 0) return [];
+
+    if (filter?.includePositions === false) {
+      const countsRes = await this.db
+        .prepare(
+          'SELECT announcement_id, COUNT(*) AS cnt FROM announcement_positions GROUP BY announcement_id',
+        )
+        .all<{ announcement_id: unknown; cnt: unknown }>();
+      const counts = new Map<string, number>();
+      for (const row of countsRes.results ?? []) {
+        counts.set(String(row.announcement_id), Number(row.cnt ?? 0));
+      }
+      return filtered.map((item) => ({
+        ...item,
+        positions: undefined,
+        positionsCount: counts.get(item.id) ?? 0,
+      }));
+    }
 
     const positionsMap = await this.listPositionsForAnnouncements(
       filtered.map((item) => item.id),
@@ -948,6 +963,64 @@ export class D1Adapter implements DatabaseAdapter {
         positionsCount: positions.length,
       };
     });
+  }
+
+  async listEnrichedAnnouncementIds(): Promise<string[]> {
+    await this.ensureSeeded();
+    const [annRes, unreviewedRes] = await Promise.all([
+      this.db
+        .prepare(
+          `SELECT id, source, status, notice_type, published_at, deadline_at,
+             enrichment_status, is_demo,
+             json_extract(criteria_json, '$.requirementsReviewed') AS req_reviewed
+           FROM announcements`,
+        )
+        .all<Record<string, unknown>>(),
+      this.db
+        .prepare(
+          `SELECT DISTINCT announcement_id FROM announcement_positions
+           WHERE criteria_json IS NULL OR json_extract(criteria_json, '$.requirementsReviewed') IS NULL`,
+        )
+        .all<{ announcement_id: unknown }>(),
+    ]);
+
+    const unreviewedKkPositions = new Set<string>();
+    for (const row of unreviewedRes.results ?? []) {
+      if (row.announcement_id != null) {
+        unreviewedKkPositions.add(String(row.announcement_id));
+      }
+    }
+
+    const today = turkeyDate.format(new Date());
+    const ids: string[] = [];
+    for (const row of annRes.results ?? []) {
+      const id = String(row.id);
+      const isDemo = row.is_demo != null ? Boolean(Number(row.is_demo)) : isLegacySeedId(id);
+      if (isDemoAnnouncement({ id, isDemo })) continue;
+
+      const source = String(row.source) as Announcement['source'];
+      const effectiveStatus = getApplicationStatus(
+        {
+          id,
+          source,
+          noticeType: (row.notice_type ? String(row.notice_type) : 'ilan') as NoticeType,
+          status: String(row.status) as Announcement['status'],
+          publishedAt: String(row.published_at),
+          deadlineAt: String(row.deadline_at),
+        },
+        today,
+      );
+
+      const isEnriched = String(row.enrichment_status ?? '') === 'enriched';
+      const hasReviewed = row.req_reviewed !== null && row.req_reviewed !== undefined;
+      const positionsReviewed =
+        source !== 'kariyer_kapisi' || !unreviewedKkPositions.has(id);
+
+      if (effectiveStatus === 'kapali' || (isEnriched && hasReviewed && positionsReviewed)) {
+        ids.push(id);
+      }
+    }
+    return ids;
   }
 
   async listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]> {
@@ -1008,33 +1081,46 @@ export class D1Adapter implements DatabaseAdapter {
       return { inserted: 0, updated: 0, total: countRow ? Number(countRow.total) : 0 };
     }
 
-    const existingRowsRes = await this.db
-      .prepare(
-        `SELECT id, external_id, source, source_name, source_url, institution,
-          title, category, city, status, published_at, deadline_at,
-          quota, summary, criteria_json, employment_type, notice_type, exam_type,
-          organization_unit, apply_url, verified_sources_json, enrichment_status,
-          content_hash, source_listed_on, is_demo
-        FROM announcements`,
-      )
-      .all<Record<string, unknown>>();
-    const byId = new Map<
-      string,
-      { id: string; verifiedSources: VerifiedSourceRef[]; row: Record<string, unknown> }
-    >();
-    const byExt = new Map<
-      string,
-      { id: string; verifiedSources: VerifiedSourceRef[]; row: Record<string, unknown> }
-    >();
-    for (const row of existingRowsRes.results ?? []) {
-      const entry = {
-        id: String(row.id),
-        verifiedSources: safeParseVerifiedSources(row.verified_sources_json),
-        row,
-      };
-      byId.set(entry.id, entry);
-      if (row.external_id != null) {
-        byExt.set(String(row.external_id), entry);
+    const byId = new Map<string, { id: string; row: Record<string, unknown> }>();
+    const byExt = new Map<string, { id: string; row: Record<string, unknown> }>();
+    const UPSERT_LOOKUP_CHUNK = 40;
+    for (let i = 0; i < items.length; i += UPSERT_LOOKUP_CHUNK) {
+      const slice = items.slice(i, i + UPSERT_LOOKUP_CHUNK);
+      const ids = Array.from(new Set(slice.map((item) => item.id).filter(Boolean)));
+      const extIds = Array.from(new Set(slice.map((item) => item.externalId).filter(Boolean)));
+      if (ids.length === 0 && extIds.length === 0) continue;
+
+      const clauses: string[] = [];
+      const params: string[] = [];
+      if (ids.length > 0) {
+        clauses.push(`id IN (${ids.map(() => '?').join(', ')})`);
+        params.push(...ids);
+      }
+      if (extIds.length > 0) {
+        clauses.push(`external_id IN (${extIds.map(() => '?').join(', ')})`);
+        params.push(...extIds);
+      }
+
+      const existingRowsRes = await this.db
+        .prepare(
+          `SELECT id, external_id, source, source_name, source_url, institution,
+            title, category, city, status, published_at, deadline_at,
+            quota, summary, criteria_json, employment_type, notice_type, exam_type,
+            organization_unit, apply_url, verified_sources_json, enrichment_status,
+            content_hash, source_listed_on, is_demo
+          FROM announcements WHERE ${clauses.join(' OR ')}`,
+        )
+        .bind(...params)
+        .all<Record<string, unknown>>();
+      for (const row of existingRowsRes.results ?? []) {
+        const entry = {
+          id: String(row.id),
+          row,
+        };
+        byId.set(entry.id, entry);
+        if (row.external_id != null) {
+          byExt.set(String(row.external_id), entry);
+        }
       }
     }
 
@@ -1072,7 +1158,10 @@ export class D1Adapter implements DatabaseAdapter {
       }
 
       const incomingEnrichment: EnrichmentStatus = item.enrichmentStatus ?? 'pending';
-      const mergedSources = mergeVerifiedSources(existing?.verifiedSources, item.verifiedSources);
+      const existingVerifiedSources = existing
+        ? safeParseVerifiedSources(existing.row.verified_sources_json)
+        : undefined;
+      const mergedSources = mergeVerifiedSources(existingVerifiedSources, item.verifiedSources);
       const verifiedSourcesJson = JSON.stringify(mergedSources);
       const isDemoInt = isDemoAnnouncement(item) ? 1 : 0;
       const incomingStatus = item.status === 'yaklasan' ? 'acik' : item.status;
@@ -1328,16 +1417,24 @@ export class D1Adapter implements DatabaseAdapter {
     if (uniqueIds.length === 0) return result;
 
     const CHUNK_SIZE = 50;
+    const chunks: string[][] = [];
     for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
-      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
-      const placeholders = chunk.map(() => '?').join(', ');
-      const res = await this.db
-        .prepare(
-          `SELECT * FROM announcement_positions WHERE announcement_id IN (${placeholders}) ORDER BY id ASC`,
-        )
-        .bind(...chunk)
-        .all<Record<string, unknown>>();
+      chunks.push(uniqueIds.slice(i, i + CHUNK_SIZE));
+    }
 
+    const responses = await Promise.all(
+      chunks.map((chunk) => {
+        const placeholders = chunk.map(() => '?').join(', ');
+        return this.db
+          .prepare(
+            `SELECT * FROM announcement_positions WHERE announcement_id IN (${placeholders}) ORDER BY id ASC`,
+          )
+          .bind(...chunk)
+          .all<Record<string, unknown>>();
+      }),
+    );
+
+    for (const res of responses) {
       for (const row of res.results ?? []) {
         const mapped = mapPositionRow(row);
         if (!result[mapped.announcementId]) {
@@ -1432,7 +1529,13 @@ export class D1Adapter implements DatabaseAdapter {
 
   async pruneNoisyAndDemoProductionRows(): Promise<PruneRowsResult> {
     const res = await this.db
-      .prepare('SELECT id, source, source_url, title, summary, is_demo FROM announcements')
+      .prepare(
+        `SELECT id, source, source_url,
+          CASE WHEN source IN ('resmi_gazete', 'iskur') THEN title ELSE '' END AS title,
+          CASE WHEN source IN ('resmi_gazete', 'iskur') THEN summary ELSE '' END AS summary,
+          is_demo
+        FROM announcements`,
+      )
       .all<Record<string, unknown>>();
     const rows = res.results ?? [];
 
@@ -1507,9 +1610,10 @@ export class D1Adapter implements DatabaseAdapter {
       )
       .bind(userId)
       .all<Record<string, unknown>>();
+    const today = turkeyDate.format(new Date());
     return (res.results ?? []).map((row) => ({
       savedAt: String(row.saved_at),
-      announcement: mapAnnouncementRow(row),
+      announcement: mapAnnouncementRow(row, today),
     }));
   }
 

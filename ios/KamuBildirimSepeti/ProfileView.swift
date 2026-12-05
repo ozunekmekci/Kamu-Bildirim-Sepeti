@@ -1,9 +1,12 @@
 import SwiftUI
 
 struct ProfileView: View {
+    private enum Field: Hashable { case score, title, institution }
+
     @EnvironmentObject private var account: AccountStore
     var onOpenSettings: () -> Void = {}
 
+    @FocusState private var focusedField: Field?
     @State private var education = ""
     @State private var scoreType = ""
     @State private var score = ""
@@ -56,9 +59,27 @@ struct ProfileView: View {
                         Text("Seçilmedi").tag("")
                         ForEach(["P3", "P93", "P94"], id: \.self) { Text($0).tag($0) }
                     }
-                    TextField("KPSS puanı", text: $score)
-                        .keyboardType(.decimalPad)
+                    HStack {
+                        Text("KPSS puanı")
+                        Spacer(minLength: 12)
+                        TextField("Örn: 82,5", text: $score)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                            .focused($focusedField, equals: .score)
+                        if !score.isEmpty {
+                            Button {
+                                score = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("KPSS puanını temizle")
+                        }
+                    }
                     Button {
+                        focusedField = nil
                         showingResidenceCityPicker = true
                     } label: {
                         LabeledContent("İkamet ili", value: city.isEmpty ? "Seçilmedi" : city)
@@ -71,6 +92,7 @@ struct ProfileView: View {
                         TextField("Örn: Mühendis, Memur, Hemşire", text: $newTitle)
                             .textInputAutocapitalization(.words)
                             .submitLabel(.done)
+                            .focused($focusedField, equals: .title)
                             .onSubmit { addTitle() }
                         Button("Ekle") { addTitle() }
                             .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -126,6 +148,7 @@ struct ProfileView: View {
                         TextField("Örn: Sağlık Bakanlığı", text: $newInstitution)
                             .textInputAutocapitalization(.words)
                             .submitLabel(.done)
+                            .focused($focusedField, equals: .institution)
                             .onSubmit { addInstitution() }
                         Button("Ekle") { addInstitution() }
                             .disabled(newInstitution.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -170,6 +193,7 @@ struct ProfileView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Profil")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -178,6 +202,14 @@ struct ProfileView: View {
                     Button("Kaydet") { Task { await save() } }
                         .disabled(saving)
                 }
+            }
+            ToolbarItemGroup(placement: .keyboard) {
+                if focusedField == .score && !score.isEmpty {
+                    Button("Temizle") { score = "" }
+                }
+                Spacer()
+                Button("Bitti") { focusedField = nil }
+                    .fontWeight(.semibold)
             }
         }
         .overlay {
@@ -239,11 +271,12 @@ struct ProfileView: View {
             watch = response.profile?.watchPreferences ?? .empty
             loaded = true
         } catch {
-            if !Task.isCancelled { message = Portal.message(for: error) }
+            if !Task.isCancelled && !Portal.isCancelled(error) { message = Portal.message(for: error) }
         }
     }
 
     private func save() async {
+        focusedField = nil
         guard !saving else { return }
         let rawScore = score.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
         let value = Double(rawScore)

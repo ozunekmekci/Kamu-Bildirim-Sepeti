@@ -9,7 +9,12 @@ struct Portal {
     func read<Value: Decodable>(
         _ type: Value.Type, _ path: [String], query: [URLQueryItem] = []
     ) async throws -> Value {
-        try await request(type, path, query: query)
+        do {
+            return try await request(type, path, query: query)
+        } catch let error as PortalError where (500...504).contains(error.status ?? 0) {
+            try await Task.sleep(for: .milliseconds(400))
+            return try await request(type, path, query: query)
+        }
     }
 
     func write<Value: Decodable, Body: Encodable>(
@@ -54,6 +59,10 @@ struct Portal {
         } catch {
             throw PortalError(message: "Sunucu verisi okunamadı. Tekrar deneyin.")
         }
+    }
+
+    static func isCancelled(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     static func message(for error: Error) -> String {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { filterAnnouncements, getAnnouncementFacets } from '@/modules/announcements';
+import { filterAnnouncements, getAnnouncementFacets } from '@/modules/announcements/filters';
 import type {
   Announcement,
   AnnouncementCategory,
@@ -176,8 +176,17 @@ export async function GET(request: Request) {
     ? (await getUserBillingState(db, user.id)).entitlements
     : FREE_ENTITLEMENTS;
 
+  const needsPositions = Boolean(
+    (filter.city && filter.city !== 'hepsi' && filter.city !== 'tumu') ||
+      filter.q ||
+      (filter.educationLevel && filter.educationLevel !== 'hepsi') ||
+      (filter.kpssScoreType && filter.kpssScoreType !== 'hepsi') ||
+      filter.maxKpssScore !== undefined ||
+      (filter.department && filter.department !== 'hepsi' && filter.department !== 'tumu'),
+  );
+
   const [baseItems, checkpoints] = await Promise.all([
-    db.listAnnouncements({ status: 'hepsi' }),
+    db.listAnnouncements({ status: 'hepsi', includePositions: needsPositions }),
     db.listSourceCheckpoints(),
   ]);
 

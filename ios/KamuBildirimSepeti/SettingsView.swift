@@ -27,6 +27,12 @@ struct SettingsView: View {
         ("resmi_gazete", "Resmî Gazete")
     ]
 
+    private var appVersionLabel: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.1"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "4"
+        return "\(short) (\(build))"
+    }
+
     private var canSubmitAuth: Bool {
         !working
             && !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -164,15 +170,25 @@ struct SettingsView: View {
                 Link(destination: Portal.baseURL.appendingPathComponent("kullanim-kosullari")) {
                     Label("Kullanım koşulları", systemImage: "doc.text")
                 }
-                LabeledContent("Sürüm", value: "0.3.0 (3)")
+                LabeledContent("Sürüm", value: appVersionLabel)
                     .monospacedDigit()
                 Text("Kamu Bildirim Sepeti bağımsız bir platformdur.\n\n" + Portal.bindingNotice)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Ayarlar")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            if focusedField != nil {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Bitti") { focusedField = nil }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
         .confirmationDialog("Oturum kapatılsın mı?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Çıkış yap", role: .destructive) { Task { await logout() } }
             Button("Vazgeç", role: .cancel) {}
@@ -305,7 +321,7 @@ struct NotificationPreferencesView: View {
             canInstantAlert = res.entitlements?.canInstantAlert ?? false
             loaded = true
         } catch {
-            if !Task.isCancelled { message = Portal.message(for: error) }
+            if !Task.isCancelled && !Portal.isCancelled(error) { message = Portal.message(for: error) }
         }
     }
 
@@ -401,7 +417,7 @@ struct SourceHealthView: View {
             try Task.checkCancellation()
             status = res
         } catch {
-            if !Task.isCancelled { failure = Portal.message(for: error) }
+            if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) }
         }
     }
 }

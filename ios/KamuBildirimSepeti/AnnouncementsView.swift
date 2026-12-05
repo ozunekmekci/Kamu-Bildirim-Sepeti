@@ -338,7 +338,7 @@ struct FeedView: View {
             try Task.checkCancellation()
             feed = response
         } catch {
-            if !Task.isCancelled { failure = Portal.message(for: error) }
+            if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) }
         }
     }
 }
@@ -751,7 +751,7 @@ struct AnnouncementDetail: View {
             if account.user != nil {
                 account.markSaved(id: id, isSaved: result.saved)
             }
-        } catch { if !Task.isCancelled { loadError = Portal.message(for: error) } }
+        } catch { if !Task.isCancelled && !Portal.isCancelled(error) { loadError = Portal.message(for: error) } }
     }
 
     private func toggleSaved() async {
@@ -851,7 +851,7 @@ struct SavedView: View {
             let response = try await account.portal.read(SavedResponse.self, ["saved"])
             try Task.checkCancellation()
             savedResponse = response
-        } catch { if !Task.isCancelled { failure = Portal.message(for: error) } }
+        } catch { if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) } }
     }
 
     private func remove(id: String) async {
@@ -943,7 +943,7 @@ struct MatchedAnnouncementsView: View {
             try Task.checkCancellation()
             response = result
         } catch {
-            if !Task.isCancelled { failure = Portal.message(for: error) }
+            if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) }
         }
     }
 }

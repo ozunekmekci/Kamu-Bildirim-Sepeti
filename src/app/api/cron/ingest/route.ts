@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { listAlertCandidates } from '@/modules/tracking/announcement-alerts';
-import { saveIngestedSourceCheckpoints } from '@/modules/announcements/service';
+import { saveIngestedSourceCheckpoints } from '@/modules/announcements/filters';
 import type {
   Announcement,
   AnnouncementPosition,
@@ -58,17 +58,7 @@ export async function GET(request: Request) {
   }
 
   const db = await getDb();
-  const announcements = await db.listAnnouncements({
-    status: 'hepsi',
-    excludeDemo: true,
-  });
-  const enrichedIds = announcements
-    .filter((item) => (item.enrichmentStatus === 'enriched' &&
-      item.criteria.requirementsReviewed !== undefined &&
-      (item.source !== 'kariyer_kapisi' ||
-        (item.positions ?? []).every((position) => position.criteria?.requirementsReviewed !== undefined))) ||
-      item.status === 'kapali')
-    .map((item) => item.id);
+  const enrichedIds = await db.listEnrichedAnnouncementIds();
 
   return NextResponse.json(
     {

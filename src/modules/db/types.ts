@@ -213,6 +213,7 @@ export type AnnouncementStatusRow = Pick<Announcement, 'id' | 'source' | 'status
 export interface ListAnnouncementsFilter extends AnnouncementFilter {
   forAlerts?: boolean;
   excludeDemo?: boolean;
+  includePositions?: boolean;
 }
 
 export interface PruneRowsResult {
@@ -245,6 +246,7 @@ export interface DatabaseAdapter {
   upsertProfile(profile: UserProfile): Promise<UserProfile>;
 
   listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]>;
+  listEnrichedAnnouncementIds(): Promise<string[]>;
   listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]>;
   getAnnouncementById(id: string): Promise<Announcement | null>;
   upsertAnnouncements(

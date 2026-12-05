@@ -13,7 +13,7 @@ export default async function HomePage() {
 
   try {
     const db = await getDb();
-    const liveItems = await db.listAnnouncements({ status: 'hepsi' });
+    const liveItems = await db.listAnnouncements({ status: 'hepsi', includePositions: false });
     if (liveItems.length > 0) {
       const limit = FREE_ENTITLEMENTS.maxVisibleAnnouncements ?? 15;
       initialAnnouncements = liveItems

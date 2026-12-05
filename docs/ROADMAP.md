@@ -24,6 +24,12 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 - [ ] Play Console için Veri Güvenliği beyanını ve herkese açık `/gizlilik-politikasi#hesap-silme` bağlantısını doğrula. Mağaza açıklamasında dört resmî kaynağı bağlantılarıyla göster ve uygulamanın bağımsız olduğunu belirt. Geliştirici hesabına uygulanan test şartını Play Console'da doğrula. [Kamu bilgisi politikası](https://support.google.com/googleplay/android-developer/answer/9514050), [hesap silme politikası](https://support.google.com/googleplay/android-developer/answer/13327111), [kişisel hesaplar için test şartı](https://support.google.com/googleplay/android-developer/answer/14151465).
 - [ ] iPhone'da önce Safari üzerinden ana ekrana kurulumu ve bildirimi doğrula. App Store sürümü için profil eşleşmesi, kayıtlı ilanlar ve bildirimleri mobil deneyime taşıyan ayrı bir sürüm hazırla ve TestFlight'ta dene. [iOS web bildirimleri](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), [App Store asgari işlevsellik kuralı](https://developer.apple.com/app-store/review/guidelines/#minimum-functionality).
 
+## Planlanan Hesap ve Profil Özellikleri
+
+- [ ] **Şifre sıfırlama (Web + iOS):** Giriş ekranından tek dokunuşla parola sıfırlama talebi ve kod/bağlantı ile yeni parola belirleme akışı (mevcut `/api/auth/forgot-password` ve `/api/auth/reset-password` uçlarının iOS arayüzü ve canlı e-posta gönderimi ile tamamlanması).
+- [ ] **E-posta onayı (Web + iOS):** Kayıt sonrası ve Ayarlar üzerinden doğrulama kodu/bağlantısı gönderme, doğrulama durum rozeti ve tekrar gönderme akışı (mevcut `/api/auth/verify-email` ve `/api/auth/resend-verification` uçlarının iOS arayüzü ve canlı e-posta gönderimi ile tamamlanması).
+- [ ] **Premium'a özel 2. ve 3. profil + profil adlandırması (Web + iOS + D1):** Premium hesapların en fazla 3 aday profili oluşturabilmesi, karışıklığı önlemek için her profile özel ad verilebilmesi (ör. "Kendi Profilim - P3", "Eşimin Profili - P93") ve profil bazlı uygun ilan eşleşmesi ile bildirim takibi.
+
 ## Faz 1: Çekirdek SaaS MVP (Mevcut Hedef)
 - Tekil ilan veri modeli ve 3 resmî kaynak (`Kariyer Kapısı`, `İŞKUR`, `Resmî Gazete`) HTML ayrıştırıcıları + 24 gerçekçi başlangıç ilanı
 - Mevcut 9.703 KPSS merkezi yerleştirme kadrosu arşivinin `/kpss-arsivi` altında korunması

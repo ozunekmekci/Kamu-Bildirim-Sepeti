@@ -1,9 +1,7 @@
-import {
-  INITIAL_ANNOUNCEMENTS,
-  classifyAnnouncement,
-  filterAnnouncements,
-} from '@/modules/announcements';
 import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
+import { filterAnnouncements } from '@/modules/announcements/filters';
+import { INITIAL_ANNOUNCEMENTS } from '@/modules/announcements/seed';
+import { classifyAnnouncement } from '@/modules/announcements/taxonomy';
 import type {
   Announcement,
   AnnouncementPosition,
@@ -37,6 +35,8 @@ import type {
   UpsertAnnouncementsResult,
   UserProfile,
 } from './types';
+
+const turkeyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
 
 function clonePosition(pos: AnnouncementPosition): AnnouncementPosition {
   return {
@@ -351,12 +351,22 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   }
 
   async listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]> {
+    const today = turkeyDate.format(new Date());
+    const includePositions = filter?.includePositions !== false;
     const all = Array.from(this.announcements.values()).filter((item) =>
       !filter?.forAlerts || (item.status === 'acik' && !item.isDemo &&
         (item.noticeType ?? 'ilan') === 'ilan' && item.enrichmentStatus === 'enriched' &&
         item.criteria.requirementsReviewed === true)).map((item) => {
-      const cloned = withApplicationStatus(cloneAnnouncement(item));
-      const positions = (this.positionsByAnnouncement.get(item.id) ?? []).map(clonePosition);
+      const cloned = withApplicationStatus(cloneAnnouncement(item), today);
+      const rawPositions = this.positionsByAnnouncement.get(item.id) ?? [];
+      if (!includePositions) {
+        return {
+          ...cloned,
+          positions: undefined,
+          positionsCount: rawPositions.length,
+        };
+      }
+      const positions = rawPositions.map(clonePosition);
       return {
         ...cloned,
         positions,
@@ -377,13 +387,36 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     );
   }
 
+  async listEnrichedAnnouncementIds(): Promise<string[]> {
+    const today = turkeyDate.format(new Date());
+    const ids: string[] = [];
+    for (const rawItem of this.announcements.values()) {
+      if (isDemoAnnouncement(rawItem)) continue;
+      const item = withApplicationStatus(cloneAnnouncement(rawItem), today);
+      const positions = this.positionsByAnnouncement.get(item.id) ?? [];
+      const positionsReviewed =
+        item.source !== 'kariyer_kapisi' ||
+        positions.every((position) => position.criteria?.requirementsReviewed !== undefined);
+      if (
+        (item.enrichmentStatus === 'enriched' &&
+          item.criteria.requirementsReviewed !== undefined &&
+          positionsReviewed) ||
+        item.status === 'kapali'
+      ) {
+        ids.push(item.id);
+      }
+    }
+    return ids;
+  }
+
   async listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]> {
+    const today = turkeyDate.format(new Date());
     const all = Array.from(this.announcements.values());
     const live = all.filter((item) => !isDemoAnnouncement(item));
     return (live.length > 0 ? live : all).map((item) => ({
       id: item.id,
       source: item.source,
-      status: getApplicationStatus(item),
+      status: getApplicationStatus(item, today),
       sourceListedOn: item.sourceListedOn,
       firstIngestedAt: item.firstIngestedAt,
     }));
