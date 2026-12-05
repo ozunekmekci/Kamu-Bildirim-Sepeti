@@ -3,6 +3,8 @@ export type AnnouncementSource =
   | 'sbb'
   | 'iskur'
   | 'resmi_gazete'
+  | 'ilan_gov'
+  | 'yerel_yonetimler'
   | 'osym_kpss';
 
 export type AnnouncementCategory = 'atama' | 'personel_alimi' | 'gorevlendirme';

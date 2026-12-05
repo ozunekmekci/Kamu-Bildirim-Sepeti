@@ -61,6 +61,8 @@ const SYNC_SOURCE_LABELS: Record<string, string> = {
   sbb: 'SBB Kamu İlan',
   iskur: 'İŞKUR',
   resmi_gazete: 'Resmî Gazete',
+  ilan_gov: 'İlan.gov.tr',
+  yerel_yonetimler: 'Yerel Yönetimler Genel Müdürlüğü',
 };
 
 const STALE_THRESHOLD_MS = 60 * 60 * 1000;

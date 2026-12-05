@@ -1,5 +1,5 @@
 import type { DatabaseAdapter } from '@/modules/db/types';
-import { enrichKariyerKapisiDetail, fetchAllOfficialSourcesV2 } from './connectors';
+import { enrichKariyerKapisiDetail, fetchAllOfficialSourcesV2, type FetchAllOfficialV2Options } from './connectors';
 import {
   filterAnnouncements,
   getAnnouncementFacets,
@@ -9,6 +9,7 @@ import {
   saveIngestedSourceCheckpoints,
 } from './filters';
 import { fetchOfficialAnnouncements } from './parsers';
+import { canLinkSupplementalListing } from './taxonomy';
 import {
   Announcement,
   FetchErrorItem,
@@ -58,7 +59,7 @@ export async function syncOfficialSources(
   };
 }
 
-export interface SyncOfficialV2Options {
+export interface SyncOfficialV2Options extends Pick<FetchAllOfficialV2Options, 'includeYerelYonetimler' | 'renderIlanPage'> {
   fetcher?: typeof fetch;
   timeoutMs?: number;
   referenceDate?: string;
@@ -168,6 +169,8 @@ export async function syncOfficialSourcesV2(
   );
 
   const fetchResult = await fetchAllOfficialSourcesV2(options.fetcher, {
+    includeYerelYonetimler: options.includeYerelYonetimler,
+    renderIlanPage: options.renderIlanPage,
     timeoutMs,
     skipSources,
     referenceDate: options.referenceDate,
@@ -181,7 +184,31 @@ export async function syncOfficialSourcesV2(
   let prunedNoisyCount = 0;
 
   if (fetchResult.items.length > 0) {
-    const normalizedItems = fetchResult.items.map((item) => ({
+    const supplementals = fetchResult.items.filter(({ source }) => source === 'ilan_gov' || source === 'yerel_yonetimler');
+    const related = supplementals.length ? await db.listAnnouncements({
+      includePositions: false,
+      excludeDemo: true,
+      relatedListings: {
+        deadlines: [...new Set(supplementals.map((item) => item.deadlineAt).filter(Boolean))],
+        sourceUrls: supplementals.map((item) => item.sourceUrl),
+      },
+    }) : [];
+    const listings = new Map(fetchResult.items.map((item) => [item.id, item]));
+    for (const item of supplementals) {
+      const matches = related.filter((other) => canLinkSupplementalListing(other, item));
+      if (matches.length !== 1) continue;
+      const canonical = listings.get(matches[0].id) ?? matches[0];
+      const refs = canonical.verifiedSources?.length ? canonical.verifiedSources : [{
+        source: canonical.source, sourceName: canonical.sourceName, url: canonical.sourceUrl,
+      }];
+      if (!refs.some((ref) => ref.source === item.source && ref.url === item.sourceUrl)) {
+        listings.set(canonical.id, { ...canonical, verifiedSources: [...refs, {
+          source: item.source, sourceName: item.sourceName, url: item.sourceUrl,
+        }] });
+      }
+      listings.delete(item.id);
+    }
+    const normalizedItems = [...listings.values()].map((item) => ({
       ...item,
       isDemo: false,
     }));

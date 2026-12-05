@@ -20,7 +20,7 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 ## Mobil Yayın
 
 - [x] iOS'ta kayıtlı ilanları son başvuru tarihine göre sırala, yaklaşan son tarihleri öne al ve ilan detayından iPhone takvimine etkinlik ekleme akışı sun.
-- [ ] Kayıtlı ilanlarda adayın `Hazırlanıyorum` ve `Başvurdum` durumlarını kaydet.
+- [x] Kayıtlı ilanlarda adayın `Hazırlanıyorum` ve `Başvurdum` durumlarını hesaba kaydet.
 - [ ] Kaydedilen ilanlarda resmî tarih ve şart değişikliklerini göster. Kadro bazında eşleşen, karşılanmayan ve doğrulanamayan şartları iOS'ta ayrı ayrı görünür kıl.
 - [ ] Kaynak aktarımının geliştirici bilgisayarı kapalıyken de sürdüğünü doğrula. Kurulu Android ve iPhone web uygulamalarında izin ver, uygulamayı arka plana al, gerçek bir aday bildiriminin bir kez geldiğini ve doğru ilanı açtığını kontrol et. Profil, kayıtlı ilan ve hesap silme akışlarını test hesabıyla dene.
 - [ ] Android'de mevcut web uygulamasını Trusted Web Activity ile paketle. Play App Signing sertifikasının SHA-256 parmak izini siteye `/.well-known/assetlinks.json` üzerinden bağla. Play'den kurulan sürümde tam ekran açılışı, haricî resmî kaynak bağlantısını ve bildirimden ilana dönüşü dene. [Android TWA kılavuzu](https://developer.chrome.com/docs/android/trusted-web-activity/quick-start).

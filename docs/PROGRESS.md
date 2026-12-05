@@ -4,6 +4,13 @@
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Altı Resmî Kaynak ve Başvuru Durumu
+
+- İlan.gov.tr, Cloudflare Browser Run ile Kamu-Akademik Personel listesinden okunur. Başvuru aralığı yalnızca ilanın kendi metninde iki tarih açıkça bulunabiliyorsa kaydedilir. Yerel Yönetimler duyuruları bakanlığın listesinde belediye ve işe alım işaretleriyle ayrılır. Son tarihi doğrulanmayan ilanlar açık ilan ve bildirim adayı sayılmaz.
+- Yeni kaynak kayıtları kendi resmî liste kimlikleriyle yinelenmez. Kurum, normalize edilmiş başlık ve son başvuru tarihi tek bir mevcut ilanla doğrulanmış eşleşme verdiğinde o ilana bağlantı eklenir. Düzeltme ve iptaller ayrı duyuru olarak korunur.
+- Web ve iOS'ta başvuru durumu hesaba kaydedilir. Başvuruldu olarak işaretli kayıtlar son başvuru hatırlatmasından çıkarılır. iOS, profil eşleşmesi ayrıntısını kadro satırlarında gösterir.
+- Cloudflare provasında iki yeni kaynakta ilk listeden 12'şer satır okundu. Aynı bağımsız provada SBB HTTP 403, Kariyer Kapısı API zaman aşımı, RSS HTTP 200 döndü. Yerel Yönetimler ek belgesi HTTPS zincir hatası verdi.
+
 ## iOS Başvuru Takibi
 
 - `0.4.0 (5)` ilk paketinde kayıtlı ilanlar geçerli son başvuru tarihine göre sıralanır. Bugün ve sonraki yedi gün içindeki son tarihler üst grupta görünür. İlan detayındaki Takvime ekle düğmesi, son başvuru günü için düzenlenebilir tam gün etkinliği açar.

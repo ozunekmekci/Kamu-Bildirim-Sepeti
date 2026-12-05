@@ -59,7 +59,9 @@ struct FeedView: View {
         ("kariyer_kapisi", "Kariyer Kapısı"),
         ("sbb", "SBB Kamu İlan"),
         ("iskur", "İŞKUR"),
-        ("resmi_gazete", "Resmî Gazete")
+        ("resmi_gazete", "Resmî Gazete"),
+        ("ilan_gov", "İlan.gov.tr"),
+        ("yerel_yonetimler", "Yerel Yönetimler")
     ]
 
     private let employmentTypes: [(String, String)] = [
@@ -682,6 +684,19 @@ struct AnnouncementDetail: View {
                                         Text(position.requirementsSummary)
                                             .font(.subheadline)
                                     }
+                                    if let match = detail.match?.matchedPositions?.first(where: { $0.id == position.id }) {
+                                        if match.eligible {
+                                            Label("Profilinize uygun görünüyor", systemImage: "checkmark.circle")
+                                                .foregroundStyle(.green)
+                                        }
+                                        ForEach(Array(match.missingReasons.enumerated()), id: \.offset) { reason in
+                                            Label(reason.element, systemImage: "xmark.circle")
+                                        }
+                                        ForEach(Array((match.unknownReasons ?? []).enumerated()), id: \.offset) { reason in
+                                            Label(reason.element, systemImage: "questionmark.circle")
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
                                 }
                                 .padding(.vertical, 2)
                             }
@@ -787,6 +802,7 @@ struct SavedView: View {
     @State private var savedResponse: SavedResponse?
     @State private var failure: String?
     @State private var removeError: String?
+    @State private var updatingProgress: Set<String> = []
 
     var body: some View {
         List {
@@ -853,10 +869,34 @@ struct SavedView: View {
     private func savedSection(_ entries: [SavedEntry], title: String, summary: SavedResponse?) -> some View {
         Section {
             ForEach(entries) { entry in
-                NavigationLink {
-                    AnnouncementDetail(id: entry.id)
-                } label: {
-                    AnnouncementRow(announcement: entry.announcement, isSaved: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    NavigationLink {
+                        AnnouncementDetail(id: entry.id)
+                    } label: {
+                        AnnouncementRow(announcement: entry.announcement, isSaved: true)
+                    }
+                    let progress = entry.applicationProgress ?? .saved
+                    Menu {
+                        ForEach(ApplicationProgress.allCases, id: \.self) { option in
+                            Button {
+                                Task { await setProgress(option, for: entry.id) }
+                            } label: {
+                                if option == progress {
+                                    Label(option.label, systemImage: "checkmark")
+                                } else {
+                                    Text(option.label)
+                                }
+                            }
+                            .disabled(option == progress)
+                        }
+                    } label: {
+                        Label(progress.label, systemImage: "checklist")
+                            .font(.subheadline)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Başvuru durumu, \(progress.label)")
+                    .disabled(updatingProgress.contains(entry.id))
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) {
@@ -876,6 +916,25 @@ struct SavedView: View {
                     Text("\(summary.items.count) kayıtlı ilan")
                 }
             }
+        }
+    }
+
+    private func setProgress(_ progress: ApplicationProgress, for id: String) async {
+        guard updatingProgress.insert(id).inserted else { return }
+        defer { updatingProgress.remove(id) }
+        let email = account.user?.email
+        do {
+            let result = try await account.portal.write(
+                ApplicationProgressReceipt.self,
+                ["saved"],
+                method: "PATCH",
+                body: ApplicationProgressUpdate(announcementId: id, applicationProgress: progress)
+            )
+            guard email == account.user?.email,
+                  let index = savedResponse?.items.firstIndex(where: { $0.id == id }) else { return }
+            savedResponse?.items[index].applicationProgress = result.applicationProgress
+        } catch {
+            if email == account.user?.email { removeError = Portal.message(for: error) }
         }
     }
 

@@ -76,7 +76,8 @@ export function filterAnnouncements(
     if (category && category !== 'hepsi' && item.category !== category) {
       return false;
     }
-    if (source && source !== 'hepsi' && item.source !== source) {
+    if (source && source !== 'hepsi' && item.source !== source &&
+        !item.verifiedSources?.some((ref) => ref.source === source)) {
       return false;
     }
     if (employmentType && employmentType !== 'hepsi') {
@@ -212,6 +213,8 @@ const SAVED_VALID_SOURCES = new Set([
   'sbb',
   'iskur',
   'resmi_gazete',
+  'ilan_gov',
+  'yerel_yonetimler',
   'osym_kpss',
   'hepsi',
 ]);
@@ -327,6 +330,8 @@ export function getAnnouncementFacets(items: Announcement[]): AnnouncementFacets
     sbb: 0,
     iskur: 0,
     resmi_gazete: 0,
+    ilan_gov: 0,
+    yerel_yonetimler: 0,
     osym_kpss: 0,
   };
   const statuses: Record<AnnouncementStatus, number> = {
@@ -338,7 +343,9 @@ export function getAnnouncementFacets(items: Announcement[]): AnnouncementFacets
 
   for (const item of items) {
     categories[item.category] = (categories[item.category] ?? 0) + 1;
-    sources[item.source] = (sources[item.source] ?? 0) + 1;
+    for (const source of new Set([item.source, ...(item.verifiedSources ?? []).map((ref) => ref.source)])) {
+      sources[source] = (sources[source] ?? 0) + 1;
+    }
     statuses[item.status] = (statuses[item.status] ?? 0) + 1;
     if (item.city) {
       citySet.add(item.city);

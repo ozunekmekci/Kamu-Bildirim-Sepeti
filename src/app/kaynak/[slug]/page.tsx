@@ -21,7 +21,7 @@ interface KaynakPageProps {
   params: Promise<{ slug: string }>;
 }
 
-const VALID_SOURCE_SLUGS = ['kariyer-kapisi', 'kamuilan-sbb', 'iskur', 'resmi-gazete'] as const;
+const VALID_SOURCE_SLUGS = ['kariyer-kapisi', 'kamuilan-sbb', 'iskur', 'resmi-gazete', 'ilan-gov-tr', 'yerel-yonetimler'] as const;
 
 export async function generateStaticParams() {
   return VALID_SOURCE_SLUGS.map((slug) => ({ slug }));
@@ -167,7 +167,7 @@ export default async function KaynakLandingPage({ params }: KaynakPageProps) {
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                        Son Başvuru: {item.deadlineAt}
+                        Son Başvuru: {item.deadlineAt || 'Doğrulanmadı'}
                       </span>
                       {item.quota !== null && (
                         <span className="inline-flex items-center gap-1">

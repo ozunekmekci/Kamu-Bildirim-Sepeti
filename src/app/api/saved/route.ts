@@ -16,7 +16,7 @@ function isD1WriteQuotaError(err: unknown): boolean {
   return /exceeded D1|daily row write limit|code:\s*7500/i.test(msg);
 }
 
-function handleUnexpectedSavedError(action: 'POST' | 'DELETE', err: unknown, fallbackMessage: string) {
+function handleUnexpectedSavedError(action: 'POST' | 'PATCH' | 'DELETE', err: unknown, fallbackMessage: string) {
   console.error(
     `[api/saved] ${action} failed:`,
     err instanceof Error ? `${err.name}: ${err.message}` : String(err),
@@ -95,6 +95,30 @@ export async function POST(request: Request) {
       );
     }
     return handleUnexpectedSavedError('POST', err, 'İlan kaydedilirken hata oluştu.');
+  }
+}
+
+export async function PATCH(request: Request) {
+  const db = await getDb();
+  const user = await getAuthenticatedUser(db, getSessionTokenFromRequest(request));
+  if (!user) {
+    return NextResponse.json({ error: 'Oturum açmanız gerekiyor.', code: 'UNAUTHORIZED' }, { status: 401 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const id = body?.announcementId;
+  const progress = body?.applicationProgress;
+  if (typeof id !== 'string' || !id.trim() ||
+      (progress !== 'saved' && progress !== 'preparing' && progress !== 'applied')) {
+    return NextResponse.json({ error: 'Geçerli bir ilan ve başvuru durumu seçin.' }, { status: 400 });
+  }
+
+  try {
+    const updated = await db.updateApplicationProgress(user.id, id, progress);
+    if (!updated) return NextResponse.json({ error: 'Kayıtlı ilan bulunamadı.' }, { status: 404 });
+    return NextResponse.json({ applicationProgress: progress });
+  } catch (err) {
+    return handleUnexpectedSavedError('PATCH', err, 'Başvuru durumu kaydedilemedi.');
   }
 }
 

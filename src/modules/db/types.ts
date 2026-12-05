@@ -128,15 +128,19 @@ export interface MatchEvaluation {
   scoreMargin?: number | null;
 }
 
+export type ApplicationProgress = 'saved' | 'preparing' | 'applied';
+
 export interface SavedAnnouncementRecord {
   id: string;
   userId: string;
   announcementId: string;
   createdAt: string;
+  applicationProgress?: ApplicationProgress;
 }
 
 export interface SavedAnnouncementWithItem {
   savedAt: string;
+  applicationProgress?: ApplicationProgress;
   announcement: Announcement;
 }
 
@@ -211,6 +215,7 @@ export interface UpsertAnnouncementsResult {
 export type AnnouncementStatusRow = Pick<Announcement, 'id' | 'source' | 'status' | 'sourceListedOn' | 'firstIngestedAt'>;
 
 export interface ListAnnouncementsFilter extends AnnouncementFilter {
+  relatedListings?: { deadlines: string[]; sourceUrls: string[] };
   forAlerts?: boolean;
   excludeDemo?: boolean;
   includePositions?: boolean;
@@ -278,6 +283,7 @@ export interface DatabaseAdapter {
     now: string,
   ): Promise<SavedAnnouncementRecord>;
   removeSavedAnnouncement(userId: string, announcementId: string): Promise<boolean>;
+  updateApplicationProgress(userId: string, announcementId: string, progress: ApplicationProgress): Promise<boolean>;
   countSavedAnnouncements(userId: string): Promise<number>;
 
   createSavedSearch(record: SavedSearchRecord): Promise<SavedSearchRecord>;

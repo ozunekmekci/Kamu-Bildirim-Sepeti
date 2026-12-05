@@ -24,7 +24,9 @@ struct SettingsView: View {
         ("kariyer_kapisi", "Kariyer Kapısı"),
         ("sbb", "SBB Kamu İlan"),
         ("iskur", "İŞKUR"),
-        ("resmi_gazete", "Resmî Gazete")
+        ("resmi_gazete", "Resmî Gazete"),
+        ("ilan_gov", "İlan.gov.tr"),
+        ("yerel_yonetimler", "Yerel Yönetimler")
     ]
 
     private var appVersionLabel: String {

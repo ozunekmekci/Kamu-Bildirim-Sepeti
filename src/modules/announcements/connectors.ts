@@ -1,4 +1,5 @@
 import { canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
+import { readSupplementalSource, supplementalCheckDue, type RenderIlanPage } from './supplemental-sources';
 import { normalizeTrSearch, toTurkishUpper } from '@/lib/turkish';
 import {
   OFFICIAL_SOURCE_URLS,
@@ -1461,6 +1462,8 @@ export interface FetchAllOfficialV2Options {
   includeResmiGazete?: boolean;
   priorityOnly?: boolean;
   skipSources?: ReadonlySet<string>;
+  includeYerelYonetimler?: boolean;
+  renderIlanPage?: RenderIlanPage;
 }
 
 export interface FetchAllOfficialV2Result {
@@ -1493,7 +1496,15 @@ export async function fetchAllOfficialSourcesV2(
     return result;
   }
 
-  const [kkRes, sbbRes, iskurRes, rgRes] = await Promise.all([
+  const now = new Date();
+  const readYerel = async (url: string) => {
+    const response = await fetchWithTimeout(fetcher ?? fetch, url, {
+      headers: { Accept: 'text/html', 'User-Agent': USER_AGENT },
+    }, timeoutMs);
+    if (!response.ok) throw new Error(`HTTP ${response.status} yanıtı alındı.`);
+    return response.text();
+  };
+  const [kkRes, sbbRes, iskurRes, rgRes, yerelRes, ilanRes] = await Promise.all([
     options?.skipSources?.has('kariyer_kapisi') ? Promise.resolve(null) : loadPrioritySource(() => fetchKariyerKapisiApi(fetcher, {
       timeoutMs,
       referenceDate,
@@ -1517,6 +1528,14 @@ export async function fetchAllOfficialSourcesV2(
           previousCheckpoint: checkpoints.resmi_gazete ?? null,
         })
       : Promise.resolve(null),
+    !options?.priorityOnly && options?.includeYerelYonetimler && supplementalCheckDue(checkpoints.yerel_yonetimler, now)
+      ? readSupplementalSource('yerel_yonetimler', readYerel, checkpoints.yerel_yonetimler, now)
+      : null,
+    !options?.priorityOnly && options?.renderIlanPage && supplementalCheckDue(checkpoints.ilan_gov, now)
+      ? readSupplementalSource('ilan_gov',
+        (url) => options.renderIlanPage!(url, !checkpoints.ilan_gov?.lastSuccessfulFetchAt),
+        checkpoints.ilan_gov, now)
+      : null,
   ]);
 
   const rawItems: Announcement[] = [
@@ -1524,6 +1543,8 @@ export async function fetchAllOfficialSourcesV2(
     ...(sbbRes?.items ?? []),
     ...(iskurRes?.items ?? []),
     ...(rgRes?.items ?? []),
+    ...(yerelRes?.items ?? []),
+    ...(ilanRes?.items ?? []),
   ];
 
   const errors: FetchErrorItem[] = [
@@ -1531,6 +1552,8 @@ export async function fetchAllOfficialSourcesV2(
     ...(sbbRes?.error ? [sbbRes.error] : []),
     ...(iskurRes?.errors ?? []),
     ...(rgRes?.error ? [rgRes.error] : []),
+    ...(yerelRes?.error ? [yerelRes.error] : []),
+    ...(ilanRes?.error ? [ilanRes.error] : []),
   ];
 
   const sourceCheckpoints: SourceCheckpoint[] = [
@@ -1538,6 +1561,8 @@ export async function fetchAllOfficialSourcesV2(
     ...(sbbRes ? [sbbRes.checkpoint] : []),
     ...(iskurRes ? [iskurRes.checkpoint] : []),
     ...(rgRes ? [rgRes.checkpoint] : []),
+    ...(yerelRes ? [yerelRes.checkpoint] : []),
+    ...(ilanRes ? [ilanRes.checkpoint] : []),
   ];
 
   const items = mergeCrossSourceAnnouncements(rawItems);

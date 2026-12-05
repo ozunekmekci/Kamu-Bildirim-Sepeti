@@ -83,7 +83,9 @@ export type OfficialSourceSlug =
   | 'kariyer-kapisi'
   | 'kamuilan-sbb'
   | 'iskur'
-  | 'resmi-gazete';
+  | 'resmi-gazete'
+  | 'ilan-gov-tr'
+  | 'yerel-yonetimler';
 
 export interface SourceLandingData {
   slug: OfficialSourceSlug;
@@ -129,6 +131,14 @@ const SOURCE_CONFIG: Record<
     source: 'iskur',
     description:
       'Türkiye İş Kurumu (İŞKUR) kamu iş ilanları kapısında yayımlanan sürekli işçi ve kamu kurumu alım duyuruları.',
+  },
+  'ilan-gov-tr': {
+    source: 'ilan_gov',
+    description: 'Basın İlan Kurumu İlan Portalında yayımlanan kamu ve akademik personel ilanları.',
+  },
+  'yerel-yonetimler': {
+    source: 'yerel_yonetimler',
+    description: 'Yerel Yönetimler Genel Müdürlüğünün yayımladığı belediye memur ve sözleşmeli personel alım duyuruları.',
   },
   'resmi-gazete': {
     source: 'resmi_gazete',
@@ -646,7 +656,8 @@ export function getSourceLandingData(
   }
 
   const sourceMeta = OFFICIAL_SOURCE_URLS[config.source];
-  const filtered = allAnnouncements.filter((item) => item.source === config.source);
+  const filtered = allAnnouncements.filter((item) => item.source === config.source ||
+    item.verifiedSources?.some((ref) => ref.source === config.source));
 
   return {
     slug: normalized,

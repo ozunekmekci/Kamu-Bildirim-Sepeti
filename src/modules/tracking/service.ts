@@ -193,16 +193,15 @@ export async function dispatchPendingReminders(
     const savedItems = await db.listSavedAnnouncements(user.id);
     const profile = prefs.onlyMatchingProfile ? await db.getProfile(user.id) : null;
 
-    for (const { announcement } of savedItems) {
-      if (announcement.status !== 'acik') continue;
+    for (const { announcement, applicationProgress } of savedItems) {
+      if (applicationProgress === 'applied' || !announcement.deadlineAt || announcement.status !== 'acik') continue;
       const daysLeft = getDeadlineDaysLeft(announcement.deadlineAt, referenceDate);
       if (daysLeft === null || daysLeft < 0 || daysLeft > prefs.reminderDaysBefore) {
         continue;
       }
 
-      if (prefs.onlyMatchingProfile && profile) {
-        const match = evaluateAnnouncementMatch(profile, announcement);
-        if (!match.eligible) continue;
+      if (prefs.onlyMatchingProfile) {
+        if (!profile || !evaluateAnnouncementMatch(profile, announcement).eligible) continue;
       }
 
       const reminderType = `deadline_${prefs.reminderDaysBefore}d`;

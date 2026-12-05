@@ -419,7 +419,7 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
               {detail.status === 'yaklasan' ? 'Başvuru Başlangıcı' : 'Yayımlanma'}
             </span>
             <strong className="text-sm text-slate-900 dark:text-slate-100 tabular-nums">
-              {detail.publishedAt}
+              {detail.publishedAt || 'Resmî ilana bakın'}
             </strong>
           </div>
           <div className="border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-3">
@@ -427,8 +427,8 @@ export function AnnouncementDetailClient({ announcement }: AnnouncementDetailCli
               <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Son Başvuru
             </span>
             <strong className="text-sm text-slate-900 dark:text-slate-100 tabular-nums">
-              {detail.deadlineAt}
-              {detail.status !== 'yaklasan' && (
+              {detail.deadlineAt || 'Doğrulanmadı'}
+              {detail.deadlineAt && detail.status !== 'yaklasan' && (
                 <> ({detail.status === 'kapali' || daysLeft < 0
                   ? 'Kapalı'
                   : daysLeft === 0

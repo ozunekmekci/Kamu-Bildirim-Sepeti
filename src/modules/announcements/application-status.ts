@@ -27,7 +27,7 @@ export function getApplicationStatus(
 
   // These connectors use publishedAt for the official application start day.
   if (
-    (item.source === 'sbb' || item.source === 'kariyer_kapisi') &&
+    (item.source === 'sbb' || item.source === 'kariyer_kapisi' || item.source === 'ilan_gov') &&
     (item.noticeType ?? 'ilan') === 'ilan' &&
     /^\d{4}-\d{2}-\d{2}$/.test(item.publishedAt) &&
     item.publishedAt <= item.deadlineAt &&
@@ -41,6 +41,8 @@ export function getApplicationStatus(
 
 export function getApplicationStatusLabel(item: Announcement): string {
   if (item.cancellationUrl) return 'İlan İptal Edildi';
+  if (item.noticeType === 'iptal') return 'İptal Duyurusu';
+  if (!item.deadlineAt) return 'Son Tarih Doğrulanmadı';
   if (item.status === 'yaklasan') {
     return `Başvuru başlangıcı ${startDateLabel.format(new Date(item.publishedAt))}`;
   }

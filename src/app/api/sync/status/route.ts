@@ -36,6 +36,7 @@ export async function GET() {
     const latestSample = latestBySource.get(cp.source);
     return {
       ...cp,
+      latestScannedCount: cp.activeCount,
       activeCount: liveOpenBySource[cp.source] ?? 0,
       latestListingSample: latestSample ? {
         id: latestSample.id,

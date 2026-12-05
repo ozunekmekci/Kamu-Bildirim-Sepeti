@@ -1,8 +1,8 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
 - **Updated:** 2026-12-05 14:12 +03:00
-- **Status:** READY (iOS `v0.4.0 (5)` SideStore'da yayinda, iPhone kullanimi henuz denenmedi)
-- **Branch / Checkpoint:** `main` ve `codex/ios-basvuru-takibi` icin iOS yayin revizyonu `c2c6c12`. Bu kayit bir sonraki belge commit'idir.
+- **Status:** WIP (basvuru durumu, alti resmi kaynak ve kisisel bildirimler)
+- **Branch / Checkpoint:** `codex/kaynaklar-ve-aday-takibi` @ `76640da`. Baslangicta 429 test ve lint gecti.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker surumu `865b1c3e-c7bb-4f05-b201-6ba073f5c859`, Cron `*/5 * * * *`.
 - **Database (D1):** `kamu_bildirim_sepeti` (`37ec183a-11be-4a6c-b0fd-caa2039677f7`, `0001..0006`).
 - **Verified Commands:**
@@ -17,10 +17,12 @@
 
 ## Current Goal
 
-Kullanici SideStore uzerinden kablosuz guncellemeyi onceki surumde dogruladi. Ilk iOS basvuru takibi paketi yayinda. Sirada iPhone kontrolu, basvuru durumu takibi ve Faz 9 Sprint 2 kaynak surekliligi. [Mobil Yayin plani](docs/ROADMAP.md#mobil-yayın)
+Kullanici SideStore uzerinden kablosuz guncellemeyi onceki surumde dogruladi. Ilk iOS basvuru takibi paketi yayinda. Simdiki kapsam basvuru durumu, ilan.gov.tr ve Yerel Yonetimler kaynaklari, tekilleme ve mevcut kisisel bildirim hattinin dogrulanmasi. [Mobil Yayin plani](docs/ROADMAP.md#mobil-yayın)
 
 ## Completed Since Last Handoff
 
+- Yerelde: iOS/Web basvuru durumlari, `0007_application_tracking.sql`, iki yeni resmi kaynak ve dogrulanmis kopyalar icin kaynak baglantisi birlestirme. Fiziksel iPhone, canli Worker ve SideStore dogrulamasi bekliyor.
+- Cloudflare onizlemesi Yerel Yonetimler listesini (12) ve Browser Run ile ilan.gov.tr personel listesini (12) dogruladi. Selcuk Universitesi ilan metninde `04.12.2026` ile `21.12.2026` araligi okundu. Yerel Yonetimler belge alan adinin TLS yaniti `526`; kesin tarihi okunmayan duyurular acik ilana ya da bildirime donusturulmuyor.
 - **iOS basvuru takibi `v0.4.0 (5)`:** `Portal.swift` ve `AnnouncementsView.swift` kayitli ilanlari aktif son tarihe gore grupluyor. `CalendarDeadlineEditor.swift` iOS takvim duzenleyicisinde yerel tam gun etkinligi aciyor.
 
 - **IST 10ms CPU Asimi & Webpack Modul Zehirlenmesi Duzeltmesi (`src/modules/announcements/filters.ts`, `src/modules/db/{d1,memory}-adapter.ts`, `src/app/api/{announcements,cron/ingest}/route.ts`):** `filters.ts` ayristirilarak auth/ilan API rotalarindan `connectors`/`parsers` yuklenmesi kaldirildi; `listAnnouncements` icinde `includePositions: false` hafif sayac yolu, paralel 50'li kadro sorgusu, `listEnrichedAnnouncementIds()`, hedefli `upsertAnnouncements` sorgusu ve `pruneNoisyAndDemoProductionRows` projektiyonu eklendi.
@@ -41,8 +43,8 @@ Kullanici SideStore uzerinden kablosuz guncellemeyi onceki surumde dogruladi. Il
 
 ## Next Atomic Steps
 
-1. iPhone'da SideStore `0.4.0 (5)` ile son tarihi yakin ve kapali ilanlarin Kayıtlı ekranindaki sirasini, takvim taslagini kaydetme ve iptal etme akisini dogrula.
-2. Faz 9 Sprint 2 kapsaminda SBB ve Kariyer Kapisi aktariminin bilgisayardan bagimsiz surekliligini takip et. Sonraki mobil paket `Hazırlanıyorum` ve `Başvurdum` durumlari.
+1. Tum kapilari calistir, D1 `0007` ve Cloudflare uretim yayini sonrasi iki kaynagin checkpoint ve ilanlarini dogrula. iOS `0.4.1 (6)` SideStore paketini kontrol et.
+2. Fiziksel iPhone uzerinde basvuru durumu ve takvim akislarini dogrula. SBB ve Kariyer Kapisi tam taramasinin bilgisayardan bagimsizligi ve bildirim cihaz teslimi acik.
 
 ## Copy-Paste Resume Prompt
 

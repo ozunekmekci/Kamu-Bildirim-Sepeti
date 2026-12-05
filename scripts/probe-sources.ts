@@ -14,6 +14,7 @@ import {
 import type { Announcement, AnnouncementSource } from '../src/modules/announcements/types';
 
 export type OfficialLiveSource = Exclude<AnnouncementSource, 'osym_kpss'>;
+type SingleProbeSource = Exclude<OfficialLiveSource, 'ilan_gov' | 'yerel_yonetimler'>;
 
 export interface ProbeSample {
   title: string;
@@ -69,7 +70,7 @@ export interface ProbeCliFlags {
 const DEFAULT_TIMEOUT_MS = 10_000;
 const USER_AGENT = 'KamuBildirimSepeti/1.0 (+https://kamubildirimsepeti.example)';
 
-const OFFLINE_SOURCES: OfficialLiveSource[] = [
+const OFFLINE_SOURCES: SingleProbeSource[] = [
   'kariyer_kapisi',
   'iskur',
   'resmi_gazete',
@@ -80,10 +81,12 @@ const ALL_LIVE_SOURCES: OfficialLiveSource[] = [
   'sbb',
   'iskur',
   'resmi_gazete',
+  'ilan_gov',
+  'yerel_yonetimler',
 ];
 
 const SOURCE_PARSERS: Record<
-  OfficialLiveSource,
+  SingleProbeSource,
   (html: string, referenceDate?: string) => Announcement[]
 > = {
   kariyer_kapisi: parseKariyerKapisiHtml,
@@ -92,7 +95,7 @@ const SOURCE_PARSERS: Record<
   resmi_gazete: parseResmiGazeteHtml,
 };
 
-const OFFLINE_SANITY_FIXTURES: Record<OfficialLiveSource, string> = {
+const OFFLINE_SANITY_FIXTURES: Record<SingleProbeSource, string> = {
   kariyer_kapisi: `
     <article data-id="KK-OFFLINE-1" data-city="ANKARA" data-deadline="2026-12-30">
       <span class="institution">T.C. Hazine ve Maliye Bakanlığı</span>
@@ -154,7 +157,7 @@ function decodeBody(buffer: ArrayBuffer, contentType: string | null): string {
 }
 
 export async function probeSingleSource(
-  source: OfficialLiveSource,
+  source: SingleProbeSource,
   options?: {
     fetcher?: typeof fetch;
     timeoutMs?: number;
@@ -319,6 +322,7 @@ export async function runProbe(options?: {
     referenceDate: options?.referenceDate,
     maxIskurCities: 25,
     includeResmiGazete: true,
+    includeYerelYonetimler: true,
   });
 
   const liveUrls: Record<OfficialLiveSource, string> = {
@@ -326,6 +330,8 @@ export async function runProbe(options?: {
     sbb: 'https://kamuilan.sbb.gov.tr/',
     iskur: 'https://www.iskur.gov.tr/ilanlar/kamu-memur-alim-ilanlari/',
     resmi_gazete: 'https://www.resmigazete.gov.tr/',
+    ilan_gov: OFFICIAL_SOURCE_URLS.ilan_gov.url,
+    yerel_yonetimler: OFFICIAL_SOURCE_URLS.yerel_yonetimler.url,
   };
 
   const checkpointBySource = new Map(v2.sourceCheckpoints.map((cp) => [cp.source, cp]));
@@ -360,7 +366,8 @@ export async function runProbe(options?: {
   const results: ProbeSourceResult[] = ALL_LIVE_SOURCES.map((source) => {
     const cp = checkpointBySource.get(source);
     const srcItems = itemsBySource.get(source) ?? [];
-    const errMsg = cp?.lastError ?? errorBySource.get(source) ?? null;
+    const errMsg = cp?.lastError ?? errorBySource.get(source) ??
+      (source === 'ilan_gov' && !cp ? 'İlan.gov.tr canlı taraması için Worker tarayıcı bağlamı gerekir.' : null);
     const count = cp?.activeCount ?? srcItems.length;
     return {
       source,

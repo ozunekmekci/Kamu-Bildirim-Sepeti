@@ -17,6 +17,7 @@ import type {
 } from '@/modules/announcements/types';
 import type {
   AnnouncementStatusRow,
+  ApplicationProgress,
   AuthToken,
   AuthTokenPurpose,
   CreateUserInput,
@@ -278,7 +279,7 @@ function hasEffectiveAnnouncementChange(
     String(row.category ?? '') === incoming.category &&
     prevCity === nextCity &&
     String(row.status ?? '') === nextStatus &&
-    String(row.published_at ?? '') === incoming.publishedAt &&
+    String(row.published_at ?? '') === (incoming.publishedAt || String(row.published_at ?? '')) &&
     prevDeadline === nextDeadline &&
     prevQuota === nextQuota &&
     String(row.summary ?? '') === nextSummary &&
@@ -915,13 +916,23 @@ export class D1Adapter implements DatabaseAdapter {
 
   async listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]> {
     await this.ensureSeeded();
-    const filteredSql = filter?.forAlerts
-      ? `WHERE status = 'acik' AND is_demo = 0 AND notice_type = 'ilan'
-         AND enrichment_status = 'enriched' AND json_extract(criteria_json, '$.requirementsReviewed') = 1`
-      : '';
-    const res = await this.db
-      .prepare(`SELECT * FROM announcements ${filteredSql} ORDER BY published_at DESC`)
-      .all<Record<string, unknown>>();
+    const conditions: string[] = [];
+    const bindings: string[] = [];
+    if (filter?.forAlerts) conditions.push(
+      `status = 'acik' AND is_demo = 0 AND notice_type = 'ilan'
+       AND enrichment_status = 'enriched' AND json_extract(criteria_json, '$.requirementsReviewed') = 1`,
+    );
+    if (filter?.relatedListings) {
+      const { deadlines, sourceUrls } = filter.relatedListings;
+      const placeholders = (values: string[]) => values.map(() => '?').join(',');
+      conditions.push(`(deadline_at IN (${placeholders(deadlines)}) OR EXISTS (
+        SELECT 1 FROM json_each(verified_sources_json) WHERE json_extract(value, '$.url') IN (${placeholders(sourceUrls)})
+      ))`);
+      bindings.push(...deadlines, ...sourceUrls);
+    }
+    const filteredSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const statement = this.db.prepare(`SELECT * FROM announcements ${filteredSql} ORDER BY published_at DESC`);
+    const res = await (bindings.length ? statement.bind(...bindings) : statement).all<Record<string, unknown>>();
     const today = turkeyDate.format(new Date());
     const all = (res.results ?? []).map((row) => mapAnnouncementRow(row, today));
     const hasLive = all.some((item) => !isDemoAnnouncement(item));
@@ -1244,7 +1255,7 @@ export class D1Adapter implements DatabaseAdapter {
                   END
                   ELSE excluded.status
                 END,
-                published_at = excluded.published_at,
+                published_at = COALESCE(NULLIF(excluded.published_at, ''), announcements.published_at),
                 deadline_at = CASE
                   WHEN announcements.enrichment_status = 'enriched'
                     AND excluded.enrichment_status != 'enriched'
@@ -1602,7 +1613,7 @@ export class D1Adapter implements DatabaseAdapter {
     await this.ensureSeeded();
     const res = await this.db
       .prepare(
-        `SELECT s.created_at as saved_at, a.*
+        `SELECT s.created_at as saved_at, s.application_progress, a.*
          FROM saved_announcements s
          INNER JOIN announcements a ON a.id = s.announcement_id
          WHERE s.user_id = ?
@@ -1613,6 +1624,7 @@ export class D1Adapter implements DatabaseAdapter {
     const today = turkeyDate.format(new Date());
     return (res.results ?? []).map((row) => ({
       savedAt: String(row.saved_at),
+      applicationProgress: row.application_progress as ApplicationProgress,
       announcement: mapAnnouncementRow(row, today),
     }));
   }
@@ -1652,6 +1664,13 @@ export class D1Adapter implements DatabaseAdapter {
       .bind(userId, announcementId)
       .run();
     return (res.meta?.changes ?? 0) > 0;
+  }
+
+  async updateApplicationProgress(userId: string, announcementId: string, progress: ApplicationProgress): Promise<boolean> {
+    const result = await this.db.prepare(
+      'UPDATE saved_announcements SET application_progress = ? WHERE user_id = ? AND announcement_id = ?',
+    ).bind(progress, userId, announcementId).run();
+    return (result.meta?.changes ?? 0) > 0;
   }
 
   async countSavedAnnouncements(userId: string): Promise<number> {

@@ -21,6 +21,7 @@ import {
 import {
   DELETE as deleteSavedHandler,
   GET as getSavedHandler,
+  PATCH as updateSavedProgressHandler,
   POST as saveAnnouncementHandler,
 } from '@/app/api/saved/route';
 import { INITIAL_ANNOUNCEMENTS } from '@/modules/announcements';
@@ -199,6 +200,19 @@ describe('API route handlers end-to-end', () => {
     const blockedJson = await blockedSaveRes.json();
     expect(blockedJson.code).toBe('SAVED_LIMIT_REACHED');
     expect(blockedJson.limit).toBe(10);
+
+    const track = (announcementId: string, applicationProgress: string) =>
+      updateSavedProgressHandler(jsonRequest('http://localhost/api/saved', 'PATCH',
+        { announcementId, applicationProgress }, cookie));
+    const trackedId = INITIAL_ANNOUNCEMENTS[0].id;
+    expect((await track(trackedId, 'invalid')).status).toBe(400);
+    expect((await track(INITIAL_ANNOUNCEMENTS[10].id, 'preparing')).status).toBe(404);
+    expect((await track(trackedId, 'preparing')).status).toBe(200);
+    expect((await track(trackedId, 'applied')).status).toBe(200);
+    const tracked = await getSavedHandler(jsonRequest('http://localhost/api/saved', 'GET', undefined, cookie));
+    expect((await tracked.json()).items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ announcement: expect.objectContaining({ id: trackedId }), applicationProgress: 'applied' }),
+    ]));
 
     // 7. Upgrade to Premium via /api/billing/plan
     const upgradeRes = await changePlanHandler(

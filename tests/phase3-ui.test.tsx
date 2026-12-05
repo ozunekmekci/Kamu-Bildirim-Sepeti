@@ -207,6 +207,8 @@ describe('Kamu Bildirim Sepeti Phase 3 UI Tests', () => {
         'kamuilan-sbb',
         'iskur',
         'resmi-gazete',
+        'ilan-gov-tr',
+        'yerel-yonetimler',
       ]);
 
       const meta = await generateKaynakMetadata({

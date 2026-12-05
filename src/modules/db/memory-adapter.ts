@@ -15,6 +15,7 @@ import {
 } from './d1-adapter';
 import type {
   AnnouncementStatusRow,
+  ApplicationProgress,
   AuthToken,
   AuthTokenPurpose,
   CreateUserInput,
@@ -353,7 +354,10 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   async listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]> {
     const today = turkeyDate.format(new Date());
     const includePositions = filter?.includePositions !== false;
-    const all = Array.from(this.announcements.values()).filter((item) =>
+    const related = filter?.relatedListings;
+    const all = Array.from(this.announcements.values()).filter((item) => !related ||
+      related.deadlines.includes(item.deadlineAt) ||
+      item.verifiedSources?.some((ref) => related.sourceUrls.includes(ref.url))).filter((item) =>
       !filter?.forAlerts || (item.status === 'acik' && !item.isDemo &&
         (item.noticeType ?? 'ilan') === 'ilan' && item.enrichmentStatus === 'enriched' &&
         item.criteria.requirementsReviewed === true)).map((item) => {
@@ -460,6 +464,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
           cloned.city = existingByExt.city;
         }
         if (preserveEnriched) {
+          if (!cloned.publishedAt) cloned.publishedAt = existingByExt.publishedAt;
           cloned.enrichmentStatus = 'enriched';
           if (
             existingByExt.deadlineAt > cloned.deadlineAt ||
@@ -644,6 +649,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       if (announcement) {
         results.push({
           savedAt: record.createdAt,
+          applicationProgress: record.applicationProgress ?? 'saved',
           announcement: withApplicationStatus(cloneAnnouncement(announcement)),
         });
       }
@@ -674,6 +680,13 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   async removeSavedAnnouncement(userId: string, announcementId: string): Promise<boolean> {
     const key = `${userId}:${announcementId}`;
     return this.saved.delete(key);
+  }
+
+  async updateApplicationProgress(userId: string, announcementId: string, progress: ApplicationProgress): Promise<boolean> {
+    const record = this.saved.get(`${userId}:${announcementId}`);
+    if (!record) return false;
+    record.applicationProgress = progress;
+    return true;
   }
 
   async countSavedAnnouncements(userId: string): Promise<number> {

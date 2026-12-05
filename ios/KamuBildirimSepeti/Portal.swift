@@ -140,7 +140,7 @@ struct FeedResponse: Decodable {
 }
 
 struct SavedResponse: Decodable {
-    let items: [SavedEntry]
+    var items: [SavedEntry]
     let savedIds: [String]?
     let limit: Int?
     let plan: String?
@@ -166,7 +166,31 @@ struct SavedResponse: Decodable {
 }
 struct SavedEntry: Decodable, Identifiable {
     let announcement: Announcement
+    var applicationProgress: ApplicationProgress?
     var id: String { announcement.id }
+}
+
+enum ApplicationProgress: String, CaseIterable, Codable {
+    case saved
+    case preparing
+    case applied
+
+    var label: String {
+        switch self {
+        case .saved: "Kayıtlı"
+        case .preparing: "Hazırlanıyorum"
+        case .applied: "Başvurdum"
+        }
+    }
+}
+
+struct ApplicationProgressUpdate: Encodable {
+    let announcementId: String
+    let applicationProgress: ApplicationProgress
+}
+
+struct ApplicationProgressReceipt: Decodable {
+    let applicationProgress: ApplicationProgress
 }
 
 struct WatchPreferences: Codable, Equatable {
@@ -274,6 +298,8 @@ struct SourceCheckpointItem: Decodable, Identifiable {
         case "sbb": "SBB Kamu İlan"
         case "iskur": "İŞKUR"
         case "resmi_gazete": "Resmî Gazete"
+        case "ilan_gov": "İlan.gov.tr"
+        case "yerel_yonetimler": "Yerel Yönetimler Genel Müdürlüğü"
         default: source
         }
     }
@@ -356,11 +382,13 @@ struct Announcement: Decodable, Identifiable {
     }
 
     var formattedPublished: String {
+        if publishedAt.isEmpty { return "Resmî ilana bakın" }
         guard let date = Self.parseDay(publishedAt) else { return publishedAt }
         return Self.fullDateFormatter.string(from: date)
     }
 
     var formattedDeadline: String {
+        if deadlineAt.isEmpty { return "Doğrulanmadı" }
         guard let date = Self.parseDay(deadlineAt) else { return deadlineAt }
         return Self.fullDateFormatter.string(from: date)
     }
@@ -384,6 +412,8 @@ struct Announcement: Decodable, Identifiable {
 
     var deadlineBadge: (text: String, urgent: Bool)? {
         if cancellationUrl != nil { return ("İptal", true) }
+        if noticeType == "iptal" { return ("İptal duyurusu", true) }
+        if deadlineAt.isEmpty { return ("Son tarih doğrulanmadı", false) }
         if status == "yaklasan" { return ("Yaklaşan", false) }
         if status == "kapali" { return ("Kapalı", false) }
         if let days = daysRemaining {
@@ -398,6 +428,8 @@ struct Announcement: Decodable, Identifiable {
 
     var statusLabel: String {
         if cancellationUrl != nil { return "İptal edildi" }
+        if noticeType == "iptal" { return "İptal duyurusu" }
+        if deadlineAt.isEmpty { return "Son tarih doğrulanmadı" }
         if status == "yaklasan" { return "Yaklaşan" }
         return status == "acik" ? "Açık" : "Kapalı"
     }
@@ -517,6 +549,14 @@ struct Match: Decodable {
     let matchedReasons: [String]
     let missingReasons: [String]
     let unknownReasons: [String]
+    let matchedPositions: [PositionMatch]?
+}
+
+struct PositionMatch: Decodable {
+    let id: String
+    let eligible: Bool
+    let missingReasons: [String]
+    let unknownReasons: [String]?
 }
 
 struct DetailResponse: Decodable {

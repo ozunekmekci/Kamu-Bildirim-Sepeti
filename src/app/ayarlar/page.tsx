@@ -35,6 +35,8 @@ const SOURCE_LABELS: Record<string, string> = {
   sbb: 'SBB Kamu İlan',
   iskur: 'İŞKUR',
   resmi_gazete: 'Resmî Gazete',
+  ilan_gov: 'İlan.gov.tr',
+  yerel_yonetimler: 'Yerel Yönetimler Genel Müdürlüğü',
   osym_kpss: 'ÖSYM KPSS',
 };
 

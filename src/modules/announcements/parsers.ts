@@ -27,6 +27,14 @@ export const OFFICIAL_SOURCE_URLS: Record<
     name: 'İŞKUR',
     url: 'https://www.iskur.gov.tr/',
   },
+  ilan_gov: {
+    name: 'İlan.gov.tr',
+    url: 'https://www.ilan.gov.tr/ilan/kategori/8/kamu-akademik-personel',
+  },
+  yerel_yonetimler: {
+    name: 'Yerel Yönetimler Genel Müdürlüğü',
+    url: 'https://yerelyonetimler.csb.gov.tr/duyurular',
+  },
   resmi_gazete: {
     name: 'Resmî Gazete',
     url: 'https://www.resmigazete.gov.tr/',

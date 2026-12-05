@@ -1047,6 +1047,8 @@ const SOURCE_PRIORITY: Record<AnnouncementSource, number> = {
   iskur: 3,
   resmi_gazete: 2,
   osym_kpss: 1,
+  ilan_gov: 1,
+  yerel_yonetimler: 1,
 };
 
 function normalizeInstitutionFingerprint(institution: string): string {
@@ -1063,12 +1065,23 @@ function normalizeTitleFingerprint(title: string, institutionNorm: string): stri
     norm = norm.slice(institutionNorm.length).trim();
   }
   return norm
+    .replace(/\b(?:rektorlugu|baskanligi|genel mudurlugu|mudurlugu|4 b)\b/g, ' ')
     .replace(/\b\d{1,2}\s+\d{1,2}\s+\d{4}\b/g, ' ')
     .replace(/\b\d{4}\b/g, ' ')
     .replace(/\b(?:adet|kisi|yili|aciktan)\b/g, ' ')
     .replace(/\b(?:alimi|alim ilani|alacak|alinacaktir|temini|duyurusu|ilani)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function canLinkSupplementalListing(existing: Announcement, item: Announcement): boolean {
+  if (existing.source === item.source || (existing.noticeType ?? 'ilan') !== (item.noticeType ?? 'ilan')) return false;
+  if (existing.verifiedSources?.some((ref) => ref.source === item.source && ref.url === item.sourceUrl)) return true;
+  if (!item.deadlineAt || item.deadlineAt !== existing.deadlineAt) return false;
+  const institution = normalizeInstitutionFingerprint(existing.institution);
+  if (!institution || institution !== normalizeInstitutionFingerprint(item.institution)) return false;
+  const title = normalizeTitleFingerprint(item.title, institution);
+  return Boolean(title && title === normalizeTitleFingerprint(existing.title, institution));
 }
 
 function utcDayFromIso(iso: string): number | null {
@@ -1078,6 +1091,8 @@ function utcDayFromIso(iso: string): number | null {
 }
 
 function areSameDedupeGroup(a: Announcement, b: Announcement): boolean {
+  if (a.id === b.id) return true;
+  if ((a.noticeType ?? 'ilan') !== (b.noticeType ?? 'ilan')) return false;
   const instA = normalizeInstitutionFingerprint(a.institution);
   const instB = normalizeInstitutionFingerprint(b.institution);
   if (!instA || !instB || instA !== instB) return false;
@@ -1094,6 +1109,9 @@ function areSameDedupeGroup(a: Announcement, b: Announcement): boolean {
 
   const dayA = utcDayFromIso(a.deadlineAt);
   const dayB = utcDayFromIso(b.deadlineAt);
+  if (!a.deadlineAt || !b.deadlineAt) {
+    return titleA === titleB && Boolean(a.sourceListedOn && a.sourceListedOn === b.sourceListedOn);
+  }
   if (dayA !== null && dayB !== null) {
     return Math.abs(dayA - dayB) <= 3;
   }
@@ -1128,6 +1146,7 @@ function mergeTwoAnnouncements(primary: Announcement, secondary: Announcement): 
   if (mergedCities.length === 0) mergedCities.push('TÜRKİYE GENELİ');
 
   const mergedCriteria = {
+    ...primary.criteria,
     educationLevels: Array.from(
       new Set([...primary.criteria.educationLevels, ...secondary.criteria.educationLevels])
     ),
@@ -1174,7 +1193,7 @@ function mergeTwoAnnouncements(primary: Announcement, secondary: Announcement): 
       primary.employmentType && primary.employmentType !== 'diger'
         ? primary.employmentType
         : secondary.employmentType ?? primary.employmentType,
-    criteria: mergedCriteria,
+    criteria: primary.criteria.requirementsReviewed === true ? primary.criteria : mergedCriteria,
     verifiedSources: Array.from(refsMap.values()),
   };
 }

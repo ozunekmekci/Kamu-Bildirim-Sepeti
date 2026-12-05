@@ -83,6 +83,8 @@ const SOURCE_LABELS: Record<AnnouncementSource, string> = {
   sbb: 'SBB Kamu İlan',
   iskur: 'İŞKUR',
   resmi_gazete: 'Resmî Gazete',
+  ilan_gov: 'İlan.gov.tr',
+  yerel_yonetimler: 'Yerel Yönetimler Genel Müdürlüğü',
   osym_kpss: 'ÖSYM KPSS',
 };
 
@@ -1190,6 +1192,8 @@ export function AnnouncementFeed({
                 <option value="sbb">SBB Kamu İlan</option>
                 <option value="iskur">İŞKUR</option>
                 <option value="resmi_gazete">Resmî Gazete</option>
+                <option value="ilan_gov">İlan.gov.tr</option>
+                <option value="yerel_yonetimler">Yerel Yönetimler Genel Müdürlüğü</option>
               </select>
             </div>
 
@@ -1672,7 +1676,7 @@ export function AnnouncementFeed({
                 <div>
                   <span className="text-slate-500 dark:text-slate-400 block">Son Başvuru</span>
                   <strong className="text-slate-900 dark:text-slate-100 tabular-nums">
-                    {effectiveDrawerAnnouncement.deadlineAt}
+                    {effectiveDrawerAnnouncement.deadlineAt || 'Doğrulanmadı'}
                   </strong>
                 </div>
                 <div>
@@ -2037,7 +2041,7 @@ function AnnouncementCard({
             >
               <Clock className="w-3.5 h-3.5 text-[#b91c1c] dark:text-[#ef4444]" aria-hidden="true" />
               <span>
-                {item.status === 'yaklasan' ? `Son başvuru ${item.deadlineAt}` : `${item.deadlineAt} (${countdownText})`}
+                {!item.deadlineAt ? 'Son tarih doğrulanmadı' : item.status === 'yaklasan' ? `Son başvuru ${item.deadlineAt}` : `${item.deadlineAt} (${countdownText})`}
               </span>
             </span>
           </div>

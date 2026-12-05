@@ -23,6 +23,8 @@ const VALID_SOURCES = new Set([
   'sbb',
   'iskur',
   'resmi_gazete',
+  'ilan_gov',
+  'yerel_yonetimler',
   'osym_kpss',
   'hepsi',
 ]);

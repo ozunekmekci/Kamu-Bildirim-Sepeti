@@ -1,3 +1,4 @@
-Yenilikler (v0.4.0)
-- Kayıtlı ilanlar son başvuru tarihine göre sıralanıyor. Bugün ve önümüzdeki yedi gün içinde kapanacak ilanları listenin başında görebilirsiniz.
-- İlan detayındaki Takvime ekle düğmesi, son başvuru günü için iPhone takviminde bir etkinlik taslağı açıyor. Taslağı düzenleyip kaydedebilirsiniz.
+Yenilikler (v0.4.1)
+- Kayıtlı ilanları Hazırlanıyorum veya Başvurdum olarak işaretleyebilirsiniz. Seçiminiz hesabınızda saklanır.
+- Çok kadrolu ilanlarda profilinize uyan kadroları, karşılanmayan ve doğrulanamayan şartları kadro satırında görebilirsiniz.
+- İlan.gov.tr ve Yerel Yönetimler kaynak filtreleri eklendi.

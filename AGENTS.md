@@ -30,6 +30,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - SBB Kamu İlan: `https://kamuilan.sbb.gov.tr/` (detail pages require SBB Referer; use `official-link.ts` fallback for external clicks)
   - İŞKUR: `https://www.iskur.gov.tr/`
   - Resmî Gazete: `https://www.resmigazete.gov.tr/`
+  - Basın İlan Kurumu: `https://www.ilan.gov.tr/ilan/kategori/8/kamu-akademik-personel`
+  - Yerel Yönetimler Genel Müdürlüğü: `https://yerelyonetimler.csb.gov.tr/duyurular`
   - ÖSYM KPSS Arşivi: preserved under `/kpss-arsivi`
   - Every announcement view and legal notice must state that the official text published by the hiring public institution is binding and takes precedence in case of discrepancy.
 - **UI & Accessibility:** Support both Light and Dark themes (`@custom-variant dark (&:where(.dark, .dark *));`) with WCAG AA contrast (`>= 4.5:1` body text), crisp 1px borders, `tabular-nums` on numbers/dates/quotas, `>= 44px` mobile touch targets, and no gradients, glassmorphism, or decorative glows.
