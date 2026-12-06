@@ -94,6 +94,8 @@ final class AccountStore: ObservableObject {
                 await refreshSavedIds()
             } else {
                 savedIds = []
+                LocalCache.remove(key: "saved")
+                await DeadlineNotifications.clearAll()
             }
         } catch { /* A transient connection error preserves the current session. */ }
     }
@@ -105,8 +107,11 @@ final class AccountStore: ObservableObject {
         }
         do {
             let response = try await portal.read(SavedResponse.self, ["saved"])
+            LocalCache.save(response, key: "saved")
             let ids = response.savedIds ?? response.items.map(\.id)
             savedIds = Set(ids)
+            let enabled = UserDefaults.standard.bool(forKey: "kbs.localDeadlineNotifications")
+            await DeadlineNotifications.sync(entries: response.items, enabled: enabled)
         } catch { /* Preserve cached ids on transient read error. */ }
     }
 
@@ -114,6 +119,8 @@ final class AccountStore: ObservableObject {
         self.user = user
         if user == nil {
             savedIds = []
+            LocalCache.remove(key: "saved")
+            Task { await DeadlineNotifications.clearAll() }
         } else {
             Task { await refreshSavedIds() }
         }

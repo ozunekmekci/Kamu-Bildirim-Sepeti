@@ -98,10 +98,144 @@ struct PortalError: LocalizedError {
 
 struct PortalFailure: Decodable { let error: String }
 struct EmptyBody: Encodable {}
+
+enum LocalCache {
+    private static func fileURL(for key: String) -> URL? {
+        guard let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let safeKey = key.replacingOccurrences(of: "/", with: "_")
+        return dir.appendingPathComponent("kbs-\(safeKey).json")
+    }
+
+    static func load<Value: Decodable>(_ type: Value.Type, key: String) -> Value? {
+        guard let url = fileURL(for: key),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    static func save<Value: Encodable>(_ value: Value, key: String) {
+        guard let url = fileURL(for: key),
+              let data = try? JSONEncoder().encode(value) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func remove(key: String) {
+        guard let url = fileURL(for: key) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
+struct DepartmentOption: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let educationLevel: String
+}
+
+enum TurkishDepartments {
+    static let all: [DepartmentOption] = [
+        DepartmentOption(id: "bilgisayar-muhendisligi", name: "Bilgisayar Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "yazilim-muhendisligi", name: "Yazılım Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "bilisim-sistemleri-muhendisligi", name: "Bilişim Sistemleri Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "elektrik-elektronik-muhendisligi", name: "Elektrik-Elektronik Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "elektronik-ve-haberlesme-muhendisligi", name: "Elektronik ve Haberleşme Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "endustri-muhendisligi", name: "Endüstri Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "makine-muhendisligi", name: "Makine Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "insaat-muhendisligi", name: "İnşaat Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "cevre-muhendisligi", name: "Çevre Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "harita-muhendisligi", name: "Harita Mühendisliği (Geomatik)", educationLevel: "lisans"),
+        DepartmentOption(id: "kimya-muhendisligi", name: "Kimya Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "ziraat-muhendisligi", name: "Ziraat Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "jeoloji-muhendisligi", name: "Jeoloji Mühendisliği", educationLevel: "lisans"),
+        DepartmentOption(id: "mimarlik", name: "Mimarlık", educationLevel: "lisans"),
+        DepartmentOption(id: "sehir-ve-bolge-planlama", name: "Şehir ve Bölge Planlama", educationLevel: "lisans"),
+        DepartmentOption(id: "hukuk", name: "Hukuk", educationLevel: "lisans"),
+        DepartmentOption(id: "iktisat", name: "İktisat (Ekonomi)", educationLevel: "lisans"),
+        DepartmentOption(id: "isletme", name: "İşletme", educationLevel: "lisans"),
+        DepartmentOption(id: "maliye", name: "Maliye", educationLevel: "lisans"),
+        DepartmentOption(id: "kamu-yonetimi", name: "Siyaset Bilimi ve Kamu Yönetimi", educationLevel: "lisans"),
+        DepartmentOption(id: "uluslararasi-iliskiler", name: "Uluslararası İlişkiler", educationLevel: "lisans"),
+        DepartmentOption(id: "calisma-ekonomisi", name: "Çalışma Ekonomisi ve Endüstri İlişkileri", educationLevel: "lisans"),
+        DepartmentOption(id: "hemsirelik", name: "Hemşirelik", educationLevel: "lisans"),
+        DepartmentOption(id: "ebelik", name: "Ebelik", educationLevel: "lisans"),
+        DepartmentOption(id: "fizyoterapi-ve-rehabilitasyon", name: "Fizyoterapi ve Rehabilitasyon", educationLevel: "lisans"),
+        DepartmentOption(id: "beslenme-ve-diyetetik", name: "Beslenme ve Diyetetik", educationLevel: "lisans"),
+        DepartmentOption(id: "psikoloji", name: "Psikoloji", educationLevel: "lisans"),
+        DepartmentOption(id: "sosyoloji", name: "Sosyoloji", educationLevel: "lisans"),
+        DepartmentOption(id: "sosyal-hizmet", name: "Sosyal Hizmet", educationLevel: "lisans"),
+        DepartmentOption(id: "istatistik", name: "İstatistik", educationLevel: "lisans"),
+        DepartmentOption(id: "matematik", name: "Matematik", educationLevel: "lisans"),
+        DepartmentOption(id: "kimya", name: "Kimya", educationLevel: "lisans"),
+        DepartmentOption(id: "biyoloji", name: "Biyoloji", educationLevel: "lisans"),
+        DepartmentOption(id: "bilgi-ve-belge-yonetimi", name: "Bilgi ve Belge Yönetimi (Arşiv / Kütüphane)", educationLevel: "lisans"),
+        DepartmentOption(id: "veterinerlik", name: "Veteriner Hekimlik", educationLevel: "lisans"),
+        DepartmentOption(id: "ilahiyat", name: "İlahiyat / İslami İlimler", educationLevel: "lisans"),
+        DepartmentOption(id: "grafik-tasarimi", name: "Grafik Tasarımı", educationLevel: "lisans"),
+        DepartmentOption(id: "turk-dili-ve-edebiyati", name: "Türk Dili ve Edebiyatı", educationLevel: "lisans"),
+        DepartmentOption(id: "adalet-onlisans", name: "Adalet", educationLevel: "onlisans"),
+        DepartmentOption(id: "bilgisayar-programciligi-onlisans", name: "Bilgisayar Programcılığı", educationLevel: "onlisans"),
+        DepartmentOption(id: "bilgisayar-teknolojisi-onlisans", name: "Bilgisayar Teknolojisi ve Bilişim", educationLevel: "onlisans"),
+        DepartmentOption(id: "buro-yonetimi-onlisans", name: "Büro Yönetimi ve Yönetici Asistanlığı", educationLevel: "onlisans"),
+        DepartmentOption(id: "harita-ve-kadastro-onlisans", name: "Harita ve Kadastro", educationLevel: "onlisans"),
+        DepartmentOption(id: "muhasebe-ve-vergi-onlisans", name: "Muhasebe ve Vergi Uygulamaları", educationLevel: "onlisans"),
+        DepartmentOption(id: "isletme-yonetimi-onlisans", name: "İşletme Yönetimi", educationLevel: "onlisans"),
+        DepartmentOption(id: "insaat-teknolojisi-onlisans", name: "İnşaat Teknolojisi", educationLevel: "onlisans"),
+        DepartmentOption(id: "elektrik-onlisans", name: "Elektrik", educationLevel: "onlisans"),
+        DepartmentOption(id: "elektronik-teknolojisi-onlisans", name: "Elektronik Teknolojisi", educationLevel: "onlisans"),
+        DepartmentOption(id: "makine-onlisans", name: "Makine", educationLevel: "onlisans"),
+        DepartmentOption(id: "tibbi-dokumantasyon-onlisans", name: "Tıbbi Dokümantasyon ve Sekreterlik", educationLevel: "onlisans"),
+        DepartmentOption(id: "agiz-ve-dis-sagligi-onlisans", name: "Ağız ve Diş Sağlığı", educationLevel: "onlisans"),
+        DepartmentOption(id: "tibbi-laboratuvar-onlisans", name: "Tıbbi Laboratuvar Teknikleri", educationLevel: "onlisans"),
+        DepartmentOption(id: "tibbi-goruntuleme-onlisans", name: "Tıbbi Görüntüleme Teknikleri (Radyoloji)", educationLevel: "onlisans"),
+        DepartmentOption(id: "ilk-ve-acil-yardim-onlisans", name: "İlk ve Acil Yardım (Paramedik)", educationLevel: "onlisans"),
+        DepartmentOption(id: "anestezi-onlisans", name: "Anestezi Teknikerliği", educationLevel: "onlisans"),
+        DepartmentOption(id: "lojistik-onlisans", name: "Lojistik", educationLevel: "onlisans"),
+        DepartmentOption(id: "sosyal-guvenlik-onlisans", name: "Sosyal Güvenlik", educationLevel: "onlisans"),
+        DepartmentOption(id: "ozel-guvenlik-onlisans", name: "Özel Güvenlik ve Koruma", educationLevel: "onlisans"),
+        DepartmentOption(id: "bilisim-teknolojileri-ortaogretim", name: "Bilişim Teknolojileri Alanı (Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "elektrik-elektronik-ortaogretim", name: "Elektrik-Elektronik Teknolojisi (Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "insaat-teknolojisi-ortaogretim", name: "İnşaat Teknolojisi Alanı (Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "makine-teknolojisi-ortaogretim", name: "Makine Teknolojisi Alanı (Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "adalet-ortaogretim", name: "Adalet Alanı (Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "buro-yonetimi-ortaogretim", name: "Büro Yönetimi Alanı (Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "muhasebe-finansman-ortaogretim", name: "Muhasebe ve Finansman Alanı (Ticaret Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "hemsirelik-ortaogretim", name: "Hemşire Yardımcılığı / Ebelik (Sağlık Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "acil-tip-teknisyenligi-ortaogretim", name: "Acil Tıp Teknisyenliği (ATT - Sağlık Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "harita-tapu-kadastro-ortaogretim", name: "Harita-Tapu-Kadastro Alanı (Meslek Lisesi)", educationLevel: "ortaogretim"),
+        DepartmentOption(id: "hasta-yasli-bakimi-ortaogretim", name: "Hasta ve Yaşlı Hizmetleri Alanı (Meslek Lisesi)", educationLevel: "ortaogretim")
+    ]
+
+    static func displayName(for id: String) -> String {
+        all.first { $0.id == id }?.name ?? id
+    }
+}
+
 struct AccountUser: Decodable {
     let email: String
     let fullName: String?
     let plan: String?
+    let emailVerifiedAt: String?
+}
+struct ForgotPasswordInput: Encodable { let email: String }
+struct ForgotPasswordResponse: Decodable {
+    let accepted: Bool
+    let previewToken: String?
+}
+struct ResetPasswordInput: Encodable {
+    let token: String
+    let newPassword: String
+}
+struct ResetPasswordResponse: Decodable { let reset: Bool }
+struct ResendVerificationResponse: Decodable {
+    let sent: Bool
+    let alreadyVerified: Bool
+    let provider: String
+    let previewToken: String?
+}
+struct VerifyEmailInput: Encodable { let token: String }
+struct VerifyEmailResponse: Decodable {
+    let verified: Bool
+    let emailVerifiedAt: String?
 }
 struct Entitlements: Decodable {
     let plan: String
@@ -129,7 +263,7 @@ struct SaveResponse: Decodable { let saved: SavedReceipt }
 struct SavedReceipt: Decodable { let announcementId: String }
 struct RemoveResponse: Decodable { let removed: Bool }
 
-struct FeedResponse: Decodable {
+struct FeedResponse: Codable {
     let items: [Announcement]
     let total: Int?
     let openTotal: Int?
@@ -139,7 +273,7 @@ struct FeedResponse: Decodable {
     let limit: Int?
 }
 
-struct SavedResponse: Decodable {
+struct SavedResponse: Codable {
     var items: [SavedEntry]
     let savedIds: [String]?
     let limit: Int?
@@ -164,7 +298,7 @@ struct SavedResponse: Decodable {
         return (endingSoon.map(\.entry), sorted.dropFirst(endingSoon.count).map(\.entry) + undated)
     }
 }
-struct SavedEntry: Decodable, Identifiable {
+struct SavedEntry: Codable, Identifiable {
     let announcement: Announcement
     var applicationProgress: ApplicationProgress?
     var checklist: [String]?
@@ -183,7 +317,7 @@ struct ChecklistReceipt: Decodable {
     let checked: Bool
 }
 
-struct AnnouncementUpdate: Decodable, Identifiable {
+struct AnnouncementUpdate: Codable, Identifiable {
     let id: Int
     let kind: String
     let previousValue: String?
@@ -293,30 +427,113 @@ struct NamedCandidateReceipt: Decodable { let candidate: NamedCandidate }
 struct ProfileResponse: Decodable { let profile: CandidateProfile? }
 struct CandidateProfile: Decodable {
     let educationLevel: String?
+    let departmentId: String?
     let kpssScoreType: String?
     let kpssScore: Double?
     let residenceCity: String?
+    let militaryStatus: String?
+    let driverLicenses: [String]?
+    let certificates: [String]?
+    let qualificationCodes: [String]?
     let watchPreferences: WatchPreferences?
 }
 struct ProfileInput: Encodable {
     let educationLevel: String?
+    let departmentId: String?
     let kpssScoreType: String?
     let kpssScore: Double?
     let residenceCity: String?
+    let militaryStatus: String?
+    let driverLicenses: [String]
+    let certificates: [String]
+    let qualificationCodes: [String]
     let watchPreferences: WatchPreferences
 
     enum CodingKeys: String, CodingKey {
-        case educationLevel, kpssScoreType, kpssScore, residenceCity, watchPreferences
+        case educationLevel
+        case departmentId
+        case kpssScoreType
+        case kpssScore
+        case residenceCity
+        case militaryStatus
+        case driverLicenses
+        case certificates
+        case qualificationCodes
+        case watchPreferences
     }
 
     func encode(to encoder: Encoder) throws {
         var body = encoder.container(keyedBy: CodingKeys.self)
         try body.encode(educationLevel, forKey: .educationLevel)
+        try body.encode(departmentId, forKey: .departmentId)
         try body.encode(kpssScoreType, forKey: .kpssScoreType)
         try body.encode(kpssScore, forKey: .kpssScore)
         try body.encode(residenceCity, forKey: .residenceCity)
+        try body.encode(militaryStatus, forKey: .militaryStatus)
+        try body.encode(driverLicenses, forKey: .driverLicenses)
+        try body.encode(certificates, forKey: .certificates)
+        try body.encode(qualificationCodes, forKey: .qualificationCodes)
         try body.encode(watchPreferences, forKey: .watchPreferences)
     }
+}
+
+struct SavedSearchFilters: Codable, Equatable {
+    var q: String?
+    var city: String?
+    var category: String?
+    var source: String?
+    var status: String?
+    var employmentType: String?
+    var examType: String?
+    var noticeType: String?
+    var educationLevel: String?
+    var kpssScoreType: String?
+    var maxKpssScore: String?
+    var driverLicense: String?
+    var department: String?
+
+    var summaryText: String {
+        let parts = [
+            q,
+            city,
+            source,
+            employmentType,
+            examType == "kpss_only" ? "Mülakatsız" : examType,
+            status
+        ].compactMap { value -> String? in
+            guard let value, !value.isEmpty else { return nil }
+            return value
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct SavedSearch: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let filters: SavedSearchFilters
+    let notifyPush: Bool
+    let notifyEmail: Bool
+    let createdAt: String
+}
+
+struct SavedSearchesResponse: Decodable {
+    let searches: [SavedSearch]
+}
+
+struct SavedSearchInput: Encodable {
+    let name: String
+    let filters: SavedSearchFilters
+    let notifyPush: Bool
+    let notifyEmail: Bool
+}
+
+struct SavedSearchCreateResponse: Decodable {
+    let search: SavedSearch
+}
+
+struct SavedSearchDeleteResponse: Decodable {
+    let deleted: Bool
 }
 
 struct NotificationPreferences: Decodable {
@@ -382,7 +599,7 @@ struct SyncStatusResponse: Decodable {
     let liveSummary: LiveSummary?
 }
 
-struct Announcement: Decodable, Identifiable {
+struct Announcement: Codable, Identifiable {
     let id: String
     let title: String
     let institution: String
@@ -584,15 +801,15 @@ struct Announcement: Decodable, Identifiable {
     }
 }
 
-struct VerifiedSource: Decodable { let source: String; let url: String }
+struct VerifiedSource: Codable { let source: String; let url: String }
 
-struct QualificationEvidence: Decodable {
+struct QualificationEvidence: Codable {
     let excerpt: String
     let page: Int?
     let url: URL?
 }
 
-struct Criteria: Decodable {
+struct Criteria: Codable {
     let evidence: [QualificationEvidence]?
     let summaryLines: [String]?
     let requirementsReviewed: Bool?

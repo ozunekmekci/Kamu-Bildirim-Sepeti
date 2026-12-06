@@ -40,6 +40,7 @@ struct FeedView: View {
     @State private var sort: FeedSort = .deadline
     @State private var search = ""
     @State private var showingCityPicker = false
+    @State private var showingSaveSearch = false
     @State private var feed: FeedResponse?
     @State private var failure: String?
     @State private var actionError: String?
@@ -84,6 +85,43 @@ struct FeedView: View {
 
     private var hasAnyFilter: Bool {
         hasSecondaryFilter || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var isDefaultOpenFeed: Bool {
+        filter == .open
+            && source == "hepsi"
+            && employmentType == "hepsi"
+            && selectedCity.isEmpty
+            && !interviewFreeOnly
+            && search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var currentSavedSearchFilters: SavedSearchFilters {
+        let trimmedQuery = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SavedSearchFilters(
+            q: trimmedQuery.isEmpty ? nil : trimmedQuery,
+            city: selectedCity.isEmpty ? nil : selectedCity,
+            source: source == "hepsi" ? nil : source,
+            status: filter.rawValue,
+            employmentType: employmentType == "hepsi" ? nil : employmentType,
+            examType: interviewFreeOnly ? "kpss_only" : nil
+        )
+    }
+
+    private var suggestedSearchName: String {
+        var parts: [String] = []
+        let trimmedQuery = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedQuery.isEmpty { parts.append(trimmedQuery) }
+        if !selectedCity.isEmpty { parts.append(selectedCity) }
+        if source != "hepsi", let label = sources.first(where: { $0.0 == source })?.1 {
+            parts.append(label)
+        }
+        if employmentType != "hepsi", let label = employmentTypes.first(where: { $0.0 == employmentType })?.1 {
+            parts.append(label)
+        }
+        if interviewFreeOnly { parts.append("Mülakatsız") }
+        let combined = parts.joined(separator: ", ")
+        return combined.isEmpty ? "Kayıtlı arama" : String(combined.prefix(120))
     }
 
     private var queryTaskKey: String {
@@ -163,7 +201,7 @@ struct FeedView: View {
                 }
             }
 
-            if let failure {
+            if let failure, feed == nil {
                 Section {
                     LoadingFailure(message: failure) { Task { await load() } }
                         .frame(maxWidth: .infinity)
@@ -171,6 +209,18 @@ struct FeedView: View {
                         .listRowBackground(Color.clear)
                 }
             } else if let items = sortedItems {
+                if let failure {
+                    Section {
+                        HStack {
+                            Text(failure)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Tekrar dene") { Task { await load() } }
+                                .font(.footnote.weight(.medium))
+                        }
+                    }
+                }
                 if items.isEmpty {
                     Section {
                         ContentUnavailableView {
@@ -268,6 +318,14 @@ struct FeedView: View {
                         ForEach(FeedSort.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     Toggle("Sadece mülakatsız (KPSS)", isOn: $interviewFreeOnly)
+                    if account.user != nil && hasAnyFilter {
+                        Divider()
+                        Button {
+                            showingSaveSearch = true
+                        } label: {
+                            Label("Bu aramayı alarma kaydet", systemImage: "bell.badge.plus")
+                        }
+                    }
                     if hasSecondaryFilter {
                         Divider()
                         Button("Filtreleri sıfırla", role: .destructive) { resetSecondaryFilters() }
@@ -284,6 +342,12 @@ struct FeedView: View {
         }
         .sheet(isPresented: $showingCityPicker) {
             CityPickerSheet(selectedCity: $selectedCity, emptyLabel: "Tüm iller")
+        }
+        .sheet(isPresented: $showingSaveSearch) {
+            SaveSearchSheet(
+                defaultName: suggestedSearchName,
+                filters: currentSavedSearchFilters
+            )
         }
         .task(id: queryTaskKey) {
             if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -322,6 +386,10 @@ struct FeedView: View {
 
     private func load() async {
         failure = nil
+        if feed == nil && isDefaultOpenFeed,
+           let cached = LocalCache.load(FeedResponse.self, key: "feed-open") {
+            feed = cached
+        }
         var query = [
             URLQueryItem(name: "status", value: filter.rawValue),
             URLQueryItem(name: "source", value: source),
@@ -340,8 +408,94 @@ struct FeedView: View {
             let response = try await account.portal.read(FeedResponse.self, ["announcements"], query: query)
             try Task.checkCancellation()
             feed = response
+            if isDefaultOpenFeed {
+                LocalCache.save(response, key: "feed-open")
+            }
         } catch {
             if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) }
+        }
+    }
+}
+
+private struct SaveSearchSheet: View {
+    @EnvironmentObject private var account: AccountStore
+    @Environment(\.dismiss) private var dismiss
+
+    let defaultName: String
+    let filters: SavedSearchFilters
+
+    @State private var name = ""
+    @State private var notifyEmail = true
+    @State private var notifyPush = true
+    @State private var saving = false
+    @State private var failure: String?
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Alarm adı") {
+                    TextField("Örn: Ankara Mühendis", text: $name)
+                        .submitLabel(.done)
+                    if !filters.summaryText.isEmpty {
+                        Text(filters.summaryText)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("Bildirim kanalları") {
+                    Toggle("E-posta bildirimi", isOn: $notifyEmail)
+                    Toggle("Anlık bildirim", isOn: $notifyPush)
+                }
+
+                if let failure {
+                    Section {
+                        Text(failure).foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Aramayı alarma kaydet")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Vazgeç") { dismiss() }
+                        .disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Kaydet") { Task { await save() } }
+                        .disabled(saving || trimmedName.isEmpty || trimmedName.count > 120)
+                }
+            }
+            .onAppear {
+                if name.isEmpty { name = defaultName }
+            }
+        }
+    }
+
+    private func save() async {
+        guard !saving, !trimmedName.isEmpty else { return }
+        saving = true
+        failure = nil
+        defer { saving = false }
+        do {
+            let input = SavedSearchInput(
+                name: trimmedName,
+                filters: filters,
+                notifyPush: notifyPush,
+                notifyEmail: notifyEmail
+            )
+            _ = try await account.portal.write(
+                SavedSearchCreateResponse.self,
+                ["saved-searches"],
+                body: input
+            )
+            dismiss()
+        } catch {
+            failure = Portal.message(for: error)
         }
     }
 }
@@ -864,6 +1018,18 @@ struct SavedView: View {
 
     var body: some View {
         List {
+            if let failure, savedResponse != nil {
+                Section {
+                    HStack {
+                        Text(failure)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Tekrar dene") { Task { await load() } }
+                            .font(.footnote.weight(.medium))
+                    }
+                }
+            }
             if let savedResponse, account.user != nil, !savedResponse.items.isEmpty {
                 let groups = savedResponse.groupedByDeadline()
                 if !groups.endingSoon.isEmpty {
@@ -898,7 +1064,7 @@ struct SavedView: View {
                     Button("Ayarlar'a git", action: onOpenSettings)
                         .buttonStyle(.borderedProminent)
                 }
-            } else if let failure {
+            } else if let failure, savedResponse == nil {
                 LoadingFailure(message: failure) { Task { await load() } }
             } else if let savedResponse {
                 if savedResponse.items.isEmpty {
@@ -913,8 +1079,14 @@ struct SavedView: View {
             }
         }
         .task(id: account.savedChanges) {
-            savedResponse = nil
-            if account.user != nil { await load() }
+            if account.user != nil {
+                if savedResponse == nil, let cached = LocalCache.load(SavedResponse.self, key: "saved") {
+                    savedResponse = cached
+                }
+                await load()
+            } else {
+                savedResponse = nil
+            }
         }
         .alert(
             "Kayıtlı ilanlar",
@@ -1000,6 +1172,11 @@ struct SavedView: View {
             guard email == account.user?.email,
                   let index = savedResponse?.items.firstIndex(where: { $0.id == id }) else { return }
             savedResponse?.items[index].applicationProgress = result.applicationProgress
+            if let savedResponse {
+                LocalCache.save(savedResponse, key: "saved")
+                let enabled = UserDefaults.standard.bool(forKey: "kbs.localDeadlineNotifications")
+                await DeadlineNotifications.sync(entries: savedResponse.items, enabled: enabled)
+            }
         } catch {
             if email == account.user?.email { removeError = Portal.message(for: error) }
         }
@@ -1011,6 +1188,9 @@ struct SavedView: View {
             let response = try await account.portal.read(SavedResponse.self, ["saved"])
             try Task.checkCancellation()
             savedResponse = response
+            LocalCache.save(response, key: "saved")
+            let enabled = UserDefaults.standard.bool(forKey: "kbs.localDeadlineNotifications")
+            await DeadlineNotifications.sync(entries: response.items, enabled: enabled)
         } catch { if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) } }
     }
 
