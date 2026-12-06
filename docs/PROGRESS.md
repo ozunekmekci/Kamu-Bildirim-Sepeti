@@ -9,7 +9,7 @@
 - 7 Aralık incelemesindeki 11 bulgunun uygulama değişiklikleri hazır. Arama sunucu sonucunu koruyor. Kariyer Kapısı özel şartları kendi kadrosuna bağlıyor. Tecil, bilgisayar dersi transkripti ve inceleme gerektiren arazi şartı ayrı değerlendiriliyor.
 - Karayolları örneğinde PDF ayrıştırıcı 10 satır ve toplam 14 kontenjan çıkardı. Ayrı Kariyer Kapısı kimlikleri korunuyor. Doğrulanmış üç Karayolları kaydı için `0010_listing_integrity.sql` resmî bağlantıları, kayıtlı ilan durumunu ve belge işaretlerini birleştirir.
 - D1 ve bellek eski gözlemi reddeder. Kadroya özel doğrulanmış şart değişikliği üst ilan özeti aynı kalsa da kayıt ve bildirim izine girer. Eski ayrıştırıcı sürümü detay işine yeniden alınır. Yeni ilan ve kayıtlı arama bildirimleri takip başlangıcını ve kayıtlı durumu denetler.
-- iOS 0.6.1 (9) çevrimdışı soğuk açılışta hesaba özel önbelleği kullanır ve son başvuru tarihine göre sıralar. Fiziksel cihaz kabulü açık.
+- iOS 0.6.1 (9) çevrimdışı soğuk açılışta hesaba özel önbelleği kullanır ve son başvuru tarihine göre sıralar. [SideStore CI](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47718943040) ve IPA bütünlük kontrolü geçti. Fiziksel cihaz kabulü açık.
 - Yerel workerd D1 provası 0001–0010 migrasyonlarını, mevcut izleme verisinin aktarımını, eski paket tekrarı, kadro olayı, gönderim tekilleştirme ve yeniden kuyruğa alma akışlarını doğruladı. Canlı Worker için 0010 migrasyonu yayından önce uygulanmalı.
 
 ## Kapsama, Performans, Güvenlik ve iOS v0.6.0 (Tamamlandı)

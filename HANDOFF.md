@@ -1,8 +1,8 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-07 02:53 +03:00
+- **Updated:** 2026-12-07 02:55 +03:00
 - **Status:** READY (sistematik düzeltme yerelde doğrulandı, canlı Worker için D1 0010 gerekiyor)
-- **Branch / HEAD:** Sistematik düzeltme commit'i, taban `338242c`, hedef `main`. Canlı Worker önceki sürümde.
+- **Branch / HEAD:** Uygulama düzeltmesi `b5e8472` main üzerinde. Bu devir kaydı ayrı belge commit'idir. Canlı Worker önceki sürümde.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `0a6d72b6-e853-4b27-ac87-00dcf6684659`, Cron `*/5 * * * *`.
 - **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0009`.
 - **Verified Commands:**
@@ -17,7 +17,7 @@
 
 - 7 Aralık hata raporundaki 11 bulgu ele alındı. Arama, kadro şartı kapsamı, eski aktarım sırası, resmî kimlikler ve PDF yeniden işleme düzeltildi. Kadro değişikliği olayı, alarm filtreleri ve iOS çevrimdışı kayıtlar ile son tarih sıralaması güncellendi.
 - `0010_listing_integrity.sql` yerel workerd D1'da geçti. Üç resmî Karayolları kaydı, kayıtlı ilerleme ve belge işaretleriyle korundu. Resmî PDF 10 pozisyon ve toplam 14 kontenjan üretti.
-- 465 test, lint, TypeScript, Next.js, Worker derlemesi, Chromium ve Wrangler dry-run geçti. iOS hedefi 0.6.1 (9). Sürüm paketi ve fiziksel cihaz kabulü ayrı kontrol edilir.
+- 465 test, lint, TypeScript, Next.js, Worker derlemesi, Chromium ve Wrangler dry-run geçti. [iOS 0.6.1 (9)](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47718943040) SideStore'da. İndirilen IPA ve kaynak kaydı sürüm, paket kimliği, boyut ve SHA-256 açısından eşleşti. Fiziksel cihaz kabulü açık.
 - Canlı D1'da 0010 uygulanması ve Worker yayını bekliyor. [Güvenilirlik planı](docs/RELIABILITY_PLAN.md#uygulama-sırası-ve-kabul-ölçütleri)
 
 ## Current Goal
@@ -44,7 +44,7 @@ Kadro kapsaması, düşük gecikmeli API/önbellek, kimlik doğrulama koruması 
 ## Next Atomic Steps
 
 1. Canlı Worker yayını için önce `0010_listing_integrity.sql` D1 migrasyonunu doğrula. Öncelikli kaynak çalıştırıcısını aynı revizyona al. Karayolları bağlantılarını ve arama sonucunu yayından sonra salt okunur kontrol et.
-2. SideStore 0.6.1 (9) CI sonucunu ve fiziksel iPhone'da uçak moduyla soğuk açılış, sıralama, yerel hatırlatıcı akışını doğrula.
+2. SideStore 0.6.1 (9) ile fiziksel iPhone'da uçak moduyla soğuk açılış, sıralama, yerel hatırlatıcı akışını doğrula.
 3. Bağımsız yedi günlük kaynak kapsama ölçümü ve Play App Signing doğrulaması açık.
 
 ## Copy-Paste Resume Prompt
