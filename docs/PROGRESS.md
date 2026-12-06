@@ -1,8 +1,13 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
-**Son Güncelleme:** 2026-12-05
+**Son Güncelleme:** 2026-12-06
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
+
+## Sistematik Güvenilirlik İncelemesi
+
+- Üretim D1 düşüşü, kaynak tazeliği ve kapsamı, bekleyen kadro, başvuru günü, bildirim teslimi, resmî düzeltme bağlantıları ve mobil kabul için yedi bulgu ve altı adımlı plan kaydedildi. [Güvenilirlik incelemesi ve çözüm planı](RELIABILITY_PLAN.md)
+- 439 test, lint, TypeScript, Next.js ve Worker derlemeleri geçti. RSS/tam çekim saati migrasyonlu SQLite ve bellek provasında, ilk 503'ün sonraki detayı geciktirmesi ve İstanbul gece yarısı ayrışması yerel provalarda yeniden üretildi.
 
 ## Aday Takibi, Ek Profiller ve Android Paketi
 

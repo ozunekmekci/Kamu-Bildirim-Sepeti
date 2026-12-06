@@ -1,18 +1,19 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-05 21:40 +03:00
-- **Status:** READY (web ve iOS yayında, fiziksel cihaz ve Google Play doğrulamaları açık)
+- **Updated:** 2026-12-06 22:58 +03:00
+- **Status:** READY (güvenilirlik incelemesi ve çözüm planı hazır, uygulama adımları açık)
 - **Branch / HEAD:** Uygulama revizyonu `3b67375`, `main` ve `codex/kaynaklar-ve-aday-takibi` dallarında. Bu kayıt ayrı bir belge commit'idir.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `33e2d7ea-4d7c-4d4c-99ea-81606cd16b10`, Cron `*/5 * * * *`.
 - **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0008`.
-- **Verified Commands:** `npx vitest run --no-file-parallelism` 439/439, `npm run lint`, `npx tsc --noEmit`, `npm run build`, `CIRCLE_NODE_TOTAL=1 npm run build:worker`, `wrangler deploy --dry-run` ve `node scripts/browser-audit.mjs` geçti.
+- **Verified Commands:** 6 Aralıkta `npx vitest run --no-file-parallelism` 439/439, `npm run lint`, `npx tsc --noEmit`, `npm run build` ve `CIRCLE_NODE_TOTAL=1 npm run build:worker` geçti. Önceki yayın doğrulamaları ilerleme defterinde.
 
 ## Current Goal
 
-İlan değişikliği, kadro kanıtı, belge hazırlığı, çoklu profil ve Android paketinden sonra gerçek cihazda kayıt, takvim ve Web Push teslimini doğrulamak. [Uygulama planı](docs/ROADMAP.md#aday-takibi-ve-android-uygulama-planı)
+Kalıcı yazı, kaynak kapsaması, kadro doğrulaması ve gerçek cihaz teslimini güvenilir hâle getirmek. [Güvenilirlik planı](docs/RELIABILITY_PLAN.md#uygulama-sırası-ve-kabul-ölçütleri) · [Aday takibi ve mobil yayın](docs/ROADMAP.md#aday-takibi-ve-android-uygulama-planı)
 
 ## Completed Since Last Handoff
 
+- Canlı durum ve yerel hata provalarıyla yedi bulgu kaydedildi. D1 geçici bellek riski kod ve mevcut testle, RSS saati bellek ve migrasyonlu SQLite provasıyla, detay kuyruğu ve İstanbul gece yarısı yerel provalarla doğrulandı. İlan.gov.tr genel tur başarılıyken yaklaşık 17 saattir güncellenmemişti. Bu inceleme uygulama veya üretim verisinde değişiklik yapmadı. [Bulgular ve kabul ölçütleri](docs/RELIABILITY_PLAN.md)
 - Web ve iOS'ta doğrulanmış ilan değişiklikleri, iptal, düzeltme ve ilişkilendirilebilen sonraki duyurular; belge hazırlığı ve kadro şartı kanıtı eklendi. D1 `0008` kalıcı olayları, belge işaretlerini ve iki ek Premium profili tutuyor.
 - Eşzamanlı bildirim denemeleri tek teslim kaydıyla doğrulandı. Yerel D1 provasında tekrarlı tarih değişikliği ve iptal, canlı D1 provasında hesap izolasyonu ve Premium aday eşleşmesi geçti. Canlı geçici hesaplar silindi.
 - Kaynak durumu altı kaynak için son başarılı çekim ve aktarım yaşını raporluyor. İlan.gov.tr HTTP 429 sonrasında 60 dakika bekliyor. Öncelikli yerel çalıştırıcı `3b67375` ile 21.37 TSİ'de 138 kaydı güncelledi. 21.40 TSİ Cloudflare Cron 36 kayıtla başarılı oldu. İlan.gov.tr son başarılı çekimi eski olduğu için panelde gecikmeli kaldı.
@@ -32,10 +33,10 @@
 
 ## Next Atomic Steps
 
-1. SideStore 0.5.0 (7) ile iPhone'da kayıt ve belge işaretlerini, bir takvim etkinliğini güncellemeyi, kurulu web uygulamasında tek Web Push teslimini ve ilana dönüşü doğrula.
-2. Play App Signing sertifikası sağlandığında alan adı eşleştirmesini doğrula, yükleme imzalı AAB'yi test kanalında dene.
-3. SBB ve Kariyer Kapısı için tam çekim yapabilen bilgisayardan bağımsız çalıştırıcıyı ve kaynak kapsamasını doğrula.
+1. Güvenilirlik planındaki G1 için üretim Worker'ında eksik D1 ve şema hatasını simüle eden regresyon provasıyla başla.
+2. Tam çekim ile RSS/429 durumlarını ayır, bağımsız SBB ve Kariyer Kapısı çalıştırıcısını salt okunur saha ölçümüyle doğrula.
+3. SideStore 0.5.0 (7) ile iPhone'da kayıt, belge ve takvim düzenleme akışını doğrula. Kurulu web uygulamasında tek Web Push teslimini ve ilana dönüşü dene. Play App Signing sağlandığında Android eşleştirmesini ve Play kurulumunu doğrula.
 
 ## Copy-Paste Resume Prompt
 
-> HANDOFF.md, AGENTS.md ve docs/ROADMAP.md içindeki Aday Takibi ve Android Uygulama Planı'nı oku. Dalı ve son commit'i doğrula, ardından Next Atomic Steps bölümündeki ilk açık adımdan devam et.
+> HANDOFF.md, AGENTS.md ve docs/RELIABILITY_PLAN.md dosyalarını oku. Dalı ve son commit'i doğrula, ardından G1 kalıcı yazı regresyon provasıyla devam et.
