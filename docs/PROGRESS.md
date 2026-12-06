@@ -7,7 +7,7 @@
 ## Güvenilirlik Düzeltmeleri
 
 - Worker D1 yokluğunda kalıcı yazıyı reddediyor. Tam kaynak çekimi RSS ve 429 modlarından ayrıldı. 0009 ile başarısız kadro ayrıntıları kalıcı beklemeye alınıyor. İstanbul gün sınırı, demo e-posta sayaçları ve dönen SBB bağlantılarının çoğalması düzeltildi.
-- 445 test, lint, TypeScript, Next.js, Worker, Chromium ve Wrangler dry-run geçti. Yerel workerd, migrasyonlu D1 ve bağlamı olmayan Worker ile gerçek HTTP kabulünden geçti. [Plan ve saha örnekleri](RELIABILITY_PLAN.md#uygulama-kaydı-ve-saha-başlangıcı)
+- 445 test, lint, TypeScript, Next.js, Worker, Chromium ve Wrangler dry-run geçti. Yerel workerd, migrasyonlu D1 ve bağlamı olmayan Worker ile gerçek HTTP kabulünden geçti. Web ve D1 0009 üretimde. Canlı öncelikli aktarım 138 kaydı başarıyla güncelledi. Örnek SBB kaydında 435 dönüşümlü bağlantı teke indi. Canlı geçici hesapla profil, kayıt, başvuru durumu, belge ve hesap silme doğrulandı. 23.20 TSİ otomatik Worker turu 35 kayıt aktardı ve kaynak gecikmesini kısmi durumla raporladı. [Plan ve saha örnekleri](RELIABILITY_PLAN.md#uygulama-kaydı-ve-saha-başlangıcı)
 
 ## Sistematik Güvenilirlik İncelemesi
 

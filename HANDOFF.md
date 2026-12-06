@@ -1,10 +1,10 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-06 23:16 +03:00
-- **Status:** WIP (güvenilirlik paketi doğrulandı, üretim yayını sürüyor)
-- **Branch / HEAD:** Uygulama revizyonu `3b67375`, `main` ve `codex/kaynaklar-ve-aday-takibi` dallarında. Bu kayıt ayrı bir belge commit'idir.
-- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `33e2d7ea-4d7c-4d4c-99ea-81606cd16b10`, Cron `*/5 * * * *`.
-- **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0008`.
+- **Updated:** 2026-12-06 23:21 +03:00
+- **Status:** READY (güvenilirlik paketi canlıda, fiziksel cihaz ve bağımsız kaynak çekimi açık)
+- **Branch / HEAD:** Uygulama revizyonu `0ac6a8b`. Bu devir kaydı ayrı bir belge commit'idir.
+- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `42243a8b-de3a-4adf-8c98-8bc913984d25`, Cron `*/5 * * * *`.
+- **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0009`.
 - **Verified Commands:** 445/445 Vitest, lint, TypeScript, Next.js/Worker derlemeleri, Chromium, Wrangler dry-run ve yerel workerd D1 hata/yazı/yeniden deneme provası geçti.
 
 ## Current Goal
@@ -13,7 +13,7 @@ Kalıcı yazı, kaynak kapsaması, kadro doğrulaması ve gerçek cihaz teslimin
 
 ## Completed Since Last Handoff
 
-- D1 hata davranışı, tam çekim ölçümü, detay yeniden denemesi, İstanbul gün sınırı, demo e-posta ve SBB bağlantı birikimi düzeltildi. `0009_detail_retry.sql` yerel D1 üzerinde doğrulandı. [Uygulama ve saha kaydı](docs/RELIABILITY_PLAN.md#uygulama-kaydı-ve-saha-başlangıcı)
+- D1 hata davranışı, tam çekim ölçümü, detay yeniden denemesi, İstanbul gün sınırı, demo e-posta ve SBB bağlantı birikimi düzeltildi. `0009_detail_retry.sql` yerel workerd ve üretim D1 üzerinde doğrulandı. Yeni öncelikli çalıştırıcı 23.17 TSİ'de 138 kayıt güncelledi. Canlı testte D1 sağlıklı, İlan.gov.tr 429 ve gecikme ayrı göründü, örnek SBB bağlantı sayısı 435'ten 1'e indi. Canlı geçici hesapla profil, kayıt, başvuru durumu, belge ve hesap silme doğrulandı. 23.20 TSİ otomatik tur 35 kayıt aktardı, İlan.gov.tr gecikmesi nedeniyle kısmi olarak raporlandı. [Uygulama ve saha kaydı](docs/RELIABILITY_PLAN.md#uygulama-kaydı-ve-saha-başlangıcı)
 
 - Canlı durum ve yerel hata provalarıyla yedi bulgu kaydedildi. D1 geçici bellek riski kod ve mevcut testle, RSS saati bellek ve migrasyonlu SQLite provasıyla, detay kuyruğu ve İstanbul gece yarısı yerel provalarla doğrulandı. İlan.gov.tr genel tur başarılıyken yaklaşık 17 saattir güncellenmemişti. Bu inceleme uygulama veya üretim verisinde değişiklik yapmadı. [Bulgular ve kabul ölçütleri](docs/RELIABILITY_PLAN.md)
 - Web ve iOS'ta doğrulanmış ilan değişiklikleri, iptal, düzeltme ve ilişkilendirilebilen sonraki duyurular; belge hazırlığı ve kadro şartı kanıtı eklendi. D1 `0008` kalıcı olayları, belge işaretlerini ve iki ek Premium profili tutuyor.
@@ -35,10 +35,10 @@ Kalıcı yazı, kaynak kapsaması, kadro doğrulaması ve gerçek cihaz teslimin
 
 ## Next Atomic Steps
 
-1. Üretimde `0009` migrasyonunu uygula, Worker paketini yayınla ve canlı sağlık, kaynak durumu ile öncelikli çalıştırıcıyı doğrula.
-2. Tam çekim ile RSS/429 durumlarını ayır, bağımsız SBB ve Kariyer Kapısı çalıştırıcısını salt okunur saha ölçümüyle doğrula.
-3. SideStore 0.5.0 (7) ile iPhone'da kayıt, belge ve takvim düzenleme akışını doğrula. Kurulu web uygulamasında tek Web Push teslimini ve ilana dönüşü dene. Play App Signing sağlandığında Android eşleştirmesini ve Play kurulumunu doğrula.
+1. SideStore 0.5.0 (7) ile iPhone'da kayıt, belge ve takvim düzenleme akışını doğrula. Kurulu web uygulamasında tek Web Push teslimini ve ilana dönüşü dene.
+2. Resmî erişim koşullarına uyan bağımsız çalıştırıcı sağlandığında yedi günlük kapsama ölçümünü başlat. Karayolları çok kadrolu PDF örneğini saha setine al.
+3. Play App Signing sağlandığında Android eşleştirmesini ve Play kurulumunu doğrula.
 
 ## Copy-Paste Resume Prompt
 
-> HANDOFF.md, AGENTS.md ve docs/RELIABILITY_PLAN.md dosyalarını oku. Dalı ve son commit'i doğrula, ardından G1 kalıcı yazı regresyon provasıyla devam et.
+> HANDOFF.md, AGENTS.md ve docs/RELIABILITY_PLAN.md dosyalarını oku. Dalı ve son commit'i doğrula, ardından fiziksel iPhone kabul akışından devam et.
