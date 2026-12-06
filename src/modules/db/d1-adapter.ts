@@ -942,10 +942,14 @@ export class D1Adapter implements DatabaseAdapter {
     await this.ensureSeeded();
     const conditions: string[] = [];
     const bindings: string[] = [];
-    if (filter?.forAlerts) conditions.push(
-      `status = 'acik' AND is_demo = 0 AND notice_type = 'ilan'
-       AND enrichment_status = 'enriched' AND json_extract(criteria_json, '$.requirementsReviewed') = 1`,
-    );
+    if (filter?.forAlerts) {
+      conditions.push(
+        `status = 'acik' AND is_demo = 0 AND notice_type = 'ilan'
+         AND enrichment_status = 'enriched' AND json_extract(criteria_json, '$.requirementsReviewed') = 1`,
+      );
+    } else if (filter?.status === 'acik' || filter?.status === 'yaklasan') {
+      conditions.push(`status = 'acik'`);
+    }
     if (filter?.relatedListings) {
       const { deadlines, sourceUrls } = filter.relatedListings;
       const placeholders = (values: string[]) => values.map(() => '?').join(',');
@@ -2079,7 +2083,7 @@ export class D1Adapter implements DatabaseAdapter {
   }
 
   async recordSyncRun(run: SyncRun): Promise<SyncRun> {
-    await this.db
+    const insertStmt = this.db
       .prepare(
         `INSERT OR REPLACE INTO sync_runs (
           id, triggered_by, started_at, finished_at, status,
@@ -2096,8 +2100,17 @@ export class D1Adapter implements DatabaseAdapter {
         run.remindersSent,
         run.newAlertsSent,
         run.errorsJson,
-      )
-      .run();
+      );
+    const startedMs = Date.parse(run.startedAt);
+    if (Number.isFinite(startedMs)) {
+      const cutoff = new Date(startedMs - 30 * 86_400_000).toISOString();
+      const pruneStmt = this.db
+        .prepare('DELETE FROM sync_runs WHERE started_at < ?')
+        .bind(cutoff);
+      await this.db.batch([insertStmt, pruneStmt]);
+    } else {
+      await insertStmt.run();
+    }
     return { ...run };
   }
 

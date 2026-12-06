@@ -8,8 +8,15 @@ import { getDb } from '@/modules/db';
 
 export const dynamic = 'force-dynamic';
 
+function stripListCriteria(item: Announcement): Announcement {
+  const criteria = { ...item.criteria };
+  delete criteria.extractedTextExcerpt;
+  delete criteria.evidence;
+  return { ...item, criteria, positions: undefined };
+}
+
 export default async function HomePage() {
-  let initialAnnouncements: Announcement[] = INITIAL_ANNOUNCEMENTS;
+  let initialAnnouncements: Announcement[] = INITIAL_ANNOUNCEMENTS.map(stripListCriteria);
 
   try {
     const db = await getDb();
@@ -19,7 +26,7 @@ export default async function HomePage() {
       initialAnnouncements = liveItems
         .sort((a, b) => Number(b.status === 'acik') - Number(a.status === 'acik'))
         .slice(0, limit)
-        .map((item) => ({ ...item, positions: undefined }));
+        .map(stripListCriteria);
     }
   } catch {
     // Fallback to seed announcements when DB binding is unavailable during build/test

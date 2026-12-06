@@ -17,7 +17,7 @@ import { ApplicationChecklist } from '@/components/ApplicationChecklist';
 import AppShell from '@/components/AppShell';
 import { getApplicationStatusLabel } from '@/modules/announcements/application-status';
 import type { ApplicationProgress, SavedAnnouncementWithItem } from '@/modules/db/types';
-import { getDeadlineDaysLeft } from '@/modules/announcements/service';
+import { getDeadlineDaysLeft } from '@/modules/announcements/filters';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
 
 const APPLICATION_PROGRESS_LABELS: Record<ApplicationProgress, string> = {

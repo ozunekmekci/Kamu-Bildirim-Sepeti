@@ -1380,4 +1380,132 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
     expect(queries.some((sql) => /\bSELECT \* FROM announcements\b/i.test(sql))).toBe(false);
     expect(queries.some((sql) => sql.includes("json_extract(criteria_json, '$.requirementsReviewed')"))).toBe(true);
   });
+
+  it('pushes status=acik into D1 SQL for acik and yaklasan while keeping hepsi, kapali, relatedListings, and forAlerts exact', async () => {
+    const queries: string[] = [];
+    const makeStmt = (sql: string): D1PreparedStatementLike => ({
+      bind: () => makeStmt(sql),
+      first: async <T = Record<string, unknown>>() => ({ total: 1 }) as T,
+      all: async <T = Record<string, unknown>>() => ({ results: [] as T[] }),
+      run: async () => ({ success: true, meta: { changes: 1 } }),
+    });
+    const d1 = new D1Adapter({
+      prepare: (sql) => {
+        queries.push(sql);
+        return makeStmt(sql);
+      },
+      batch: async () => [],
+    });
+
+    await d1.listAnnouncements({ status: 'acik' });
+    await d1.listAnnouncements({ status: 'yaklasan' });
+    await d1.listAnnouncements({ status: 'hepsi' });
+    await d1.listAnnouncements({ status: 'kapali' });
+    await d1.listAnnouncements({
+      status: 'acik',
+      relatedListings: { deadlines: ['2100-01-10'], sourceUrls: ['https://sbb.gov.tr/1'] },
+    });
+    await d1.listAnnouncements({ status: 'hepsi', forAlerts: true });
+
+    const announcementQueries = queries.filter((sql) => sql.startsWith('SELECT * FROM announcements'));
+    expect(announcementQueries).toHaveLength(6);
+    expect(announcementQueries[0]).toContain("WHERE status = 'acik'");
+    expect(announcementQueries[1]).toContain("WHERE status = 'acik'");
+    expect(announcementQueries[2]).not.toContain("status = 'acik'");
+    expect(announcementQueries[3]).not.toContain("status = 'acik'");
+    expect(announcementQueries[4]).toContain("status = 'acik' AND (deadline_at IN");
+    expect(announcementQueries[5]).toContain("is_demo = 0 AND notice_type = 'ilan'");
+    expect(announcementQueries[5].match(/status = 'acik'/g)).toHaveLength(1);
+  });
+
+  it('prunes sync_runs older than 30 days in D1Adapter.recordSyncRun and MemoryDbAdapter.recordSyncRun', async () => {
+    const executed: Array<{ sql: string; params: unknown[] }> = [];
+    const batchCalls: number[] = [];
+    const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatementLike => ({
+      bind: (...values: unknown[]) => makeStmt(sql, values),
+      first: async <T = Record<string, unknown>>() => null as T,
+      all: async <T = Record<string, unknown>>() => ({ results: [] as T[] }),
+      run: async () => {
+        executed.push({ sql, params });
+        return { success: true, meta: { changes: 1 } };
+      },
+    });
+    const d1 = new D1Adapter({
+      prepare: (sql) => makeStmt(sql),
+      batch: async (stmts) => {
+        batchCalls.push(stmts.length);
+        for (const stmt of stmts) await stmt.run();
+        return [];
+      },
+    });
+
+    await d1.recordSyncRun({
+      id: 'run-new',
+      triggeredBy: 'cron',
+      startedAt: '2026-12-01T12:00:00.000Z',
+      finishedAt: '2026-12-01T12:00:05.000Z',
+      status: 'success',
+      syncedCount: 10,
+      remindersSent: 0,
+      newAlertsSent: 0,
+      errorsJson: '[]',
+    });
+
+    expect(batchCalls).toEqual([2]);
+    expect(executed[0].sql).toContain('INSERT OR REPLACE INTO sync_runs');
+    expect(executed[1].sql).toBe('DELETE FROM sync_runs WHERE started_at < ?');
+    expect(executed[1].params).toEqual(['2026-11-01T12:00:00.000Z']);
+
+    await d1.recordSyncRun({
+      id: 'run-invalid-date',
+      triggeredBy: 'cron',
+      startedAt: 'not-a-date',
+      finishedAt: 'not-a-date',
+      status: 'success',
+      syncedCount: 0,
+      remindersSent: 0,
+      newAlertsSent: 0,
+      errorsJson: '[]',
+    });
+    expect(batchCalls).toEqual([2]);
+    expect(executed).toHaveLength(3);
+
+    // Mirror 30-day retention in MemoryDbAdapter
+    await db.recordSyncRun({
+      id: 'mem-old',
+      triggeredBy: 'cron',
+      startedAt: '2026-11-01T11:59:59.000Z',
+      finishedAt: '2026-11-01T12:00:00.000Z',
+      status: 'success',
+      syncedCount: 1,
+      remindersSent: 0,
+      newAlertsSent: 0,
+      errorsJson: '[]',
+    });
+    await db.recordSyncRun({
+      id: 'mem-keep',
+      triggeredBy: 'cron',
+      startedAt: '2026-11-01T12:00:00.000Z',
+      finishedAt: '2026-11-01T12:00:05.000Z',
+      status: 'success',
+      syncedCount: 2,
+      remindersSent: 0,
+      newAlertsSent: 0,
+      errorsJson: '[]',
+    });
+    await db.recordSyncRun({
+      id: 'mem-latest',
+      triggeredBy: 'cron',
+      startedAt: '2026-12-01T12:00:00.000Z',
+      finishedAt: '2026-12-01T12:00:05.000Z',
+      status: 'success',
+      syncedCount: 3,
+      remindersSent: 0,
+      newAlertsSent: 0,
+      errorsJson: '[]',
+    });
+
+    const runs = await db.listSyncRuns(10);
+    expect(runs.map((r) => r.id)).toEqual(['mem-latest', 'mem-keep']);
+  });
 });
