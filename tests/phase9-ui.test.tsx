@@ -111,13 +111,13 @@ describe('Kamu Bildirim Sepeti Phase 9 Analiz & Kaynak UI Tests', () => {
     render(<PublicInsightsClient />);
 
     await waitFor(() => {
-      expect(screen.getByText(/42 aktif ilan/i)).toBeInTheDocument();
+      expect(screen.getByText(/42 birincil kaynaklı açık ilan/i)).toBeInTheDocument();
     });
 
     expect(screen.getByText(/Canlı Kaynak Sağlığı ve Ayrıştırıcı Durumu/i)).toBeInTheDocument();
-    expect(screen.getByText(/19 aktif ilan/i)).toBeInTheDocument();
-    expect(screen.getByText(/7 aktif ilan/i)).toBeInTheDocument();
-    expect(screen.getByText(/11 aktif ilan/i)).toBeInTheDocument();
+    expect(screen.getByText(/19 birincil kaynaklı açık ilan/i)).toBeInTheDocument();
+    expect(screen.getByText(/7 birincil kaynaklı açık ilan/i)).toBeInTheDocument();
+    expect(screen.getByText(/11 birincil kaynaklı açık ilan/i)).toBeInTheDocument();
     expect(screen.getAllByText('Sağlıklı')).toHaveLength(1);
     expect(screen.getAllByText('Uyarı')).toHaveLength(3);
     expect(
@@ -125,7 +125,7 @@ describe('Kamu Bildirim Sepeti Phase 9 Analiz & Kaynak UI Tests', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Son kontrol 60 dakikadan eski/i)).toBeInTheDocument();
     expect(screen.getByText(/Başarılı çekim veya aktarım 60 dakikadan eski/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Son başarılı aktarım/i)).toHaveLength(4);
+    expect(screen.getAllByText(/Son tam aktarım/i)).toHaveLength(4);
   });
 
   it('renders honest error state when /api/sync/status returns HTTP 500', async () => {

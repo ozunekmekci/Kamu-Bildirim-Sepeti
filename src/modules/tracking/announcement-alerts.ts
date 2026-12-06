@@ -1,3 +1,4 @@
+import { getIstanbulDay } from '@/modules/announcements/application-status';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
 import { matchesSavedSearchFilters } from '@/modules/announcements/service';
 import type { Announcement } from '@/modules/announcements/types';
@@ -5,7 +6,6 @@ import type { AlertDeliveryKey, DatabaseAdapter, NotificationPreferences, SavedS
 import { generateId } from '@/modules/identity/crypto';
 import { evaluateAnnouncementMatch } from '@/modules/matching';
 
-const turkeyDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
 const shortDate = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', dateStyle: 'short' });
 
 export function isAlertCandidate(announcement: Announcement, now: Date): boolean {
@@ -14,7 +14,7 @@ export function isAlertCandidate(announcement: Announcement, now: Date): boolean
     (announcement.status === 'acik' || announcement.status === 'yaklasan') &&
     /^\d{4}-\d{2}-\d{2}$/.test(announcement.deadlineAt) &&
     Number.isFinite(Date.parse(announcement.deadlineAt)) &&
-    announcement.deadlineAt >= turkeyDay.format(now) &&
+    announcement.deadlineAt >= getIstanbulDay(now) &&
     announcement.enrichmentStatus === 'enriched' &&
     announcement.criteria.requirementsReviewed === true;
 }

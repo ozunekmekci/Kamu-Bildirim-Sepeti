@@ -8,6 +8,8 @@ describe('getDb D1 schema verification and fallback', () => {
   afterEach(() => {
     vi.doUnmock('@opennextjs/cloudflare');
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it('falls back to MemoryDbAdapter when local D1 lacks announcements table', async () => {
@@ -40,6 +42,38 @@ describe('getDb D1 schema verification and fallback', () => {
     const announcements = await db.listAnnouncements();
     expect(announcements.length).toBeGreaterThanOrEqual(24);
   });
+
+  it.each(['missing binding', 'failed schema check', 'missing context'])(
+    'rejects Worker database failure: %s',
+    async (failure) => {
+      vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+      vi.stubEnv('CRON_SECRET', 'test-cron-key');
+      vi.doMock('@opennextjs/cloudflare', () => ({
+        getCloudflareContext: async () => {
+          if (failure === 'missing context') throw new Error('context unavailable');
+          return {
+            env: failure === 'missing binding' ? {} : {
+              DB: { prepare: () => ({ first: async () => { throw new Error('schema unavailable'); } }) },
+            },
+          };
+        },
+      }));
+
+      const { getDb, DatabaseUnavailableError } = await import('@/modules/db');
+      await expect(getDb()).rejects.toBeInstanceOf(DatabaseUnavailableError);
+      const { GET } = await import('@/app/api/health/route');
+      expect((await GET()).status).toBe(503);
+      const { PUT } = await import('@/app/api/profile/route');
+      await expect(PUT(new Request('https://example.test/api/profile', { method: 'PUT' })))
+        .rejects.toBeInstanceOf(DatabaseUnavailableError);
+      const { POST } = await import('@/app/api/cron/ingest/route');
+      await expect(POST(new Request('https://example.test/api/cron/ingest', {
+        method: 'POST',
+        headers: { authorization: 'Bearer test-cron-key' },
+        body: JSON.stringify({ items: [], checkpoints: [] }),
+      }))).rejects.toBeInstanceOf(DatabaseUnavailableError);
+    },
+  );
 
   it('returns D1Adapter and caches schema verification when announcements table exists', async () => {
     const firstMock = vi.fn().mockResolvedValue({ '1': 1 });

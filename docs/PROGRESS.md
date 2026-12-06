@@ -4,6 +4,11 @@
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Güvenilirlik Düzeltmeleri
+
+- Worker D1 yokluğunda kalıcı yazıyı reddediyor. Tam kaynak çekimi RSS ve 429 modlarından ayrıldı. 0009 ile başarısız kadro ayrıntıları kalıcı beklemeye alınıyor. İstanbul gün sınırı, demo e-posta sayaçları ve dönen SBB bağlantılarının çoğalması düzeltildi.
+- 445 test, lint, TypeScript, Next.js, Worker, Chromium ve Wrangler dry-run geçti. Yerel workerd, migrasyonlu D1 ve bağlamı olmayan Worker ile gerçek HTTP kabulünden geçti. [Plan ve saha örnekleri](RELIABILITY_PLAN.md#uygulama-kaydı-ve-saha-başlangıcı)
+
 ## Sistematik Güvenilirlik İncelemesi
 
 - Üretim D1 düşüşü, kaynak tazeliği ve kapsamı, bekleyen kadro, başvuru günü, bildirim teslimi, resmî düzeltme bağlantıları ve mobil kabul için yedi bulgu ve altı adımlı plan kaydedildi. [Güvenilirlik incelemesi ve çözüm planı](RELIABILITY_PLAN.md)

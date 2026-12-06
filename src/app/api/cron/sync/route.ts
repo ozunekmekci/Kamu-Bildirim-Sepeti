@@ -92,7 +92,8 @@ export async function POST(request: Request) {
     (request.headers.get('cf-cron') ? 'cloudflare_cron' : 'api');
 
   const db = await getDb();
-  const syncResult = await syncOfficialSourcesV2(db, await supplementalSources());
+  const supplemental = await supplementalSources();
+  const syncResult = await syncOfficialSourcesV2(db, supplemental);
   const newAlertCandidates = await listAlertCandidates(db);
   const emailAdapter = createEmailAdapter();
   const pushAdapter = createWebPushAdapter();
@@ -103,14 +104,21 @@ export async function POST(request: Request) {
 
   const savedUpdatesSent = await dispatchSavedAnnouncementUpdates(db, pushAdapter);
   const checkpoints = await db.listSourceCheckpoints();
-  const sourceAlerts = monitoredSources.map((source) =>
+  const configuredSources = supplemental.renderIlanPage ? monitoredSources : monitoredSources.slice(0, 4);
+  const sourceAlerts = configuredSources.map((source) =>
     sourceHealth(source, checkpoints.find((checkpoint) => checkpoint.source === source)),
   ).filter((health) => health.status !== 'current');
+  if (pushAlerts.sentCount || pushAlerts.prunedCount || savedUpdatesSent) {
+    console.info(JSON.stringify({
+      event: 'web_push_provider_results', newAccepted: pushAlerts.sentCount,
+      updatesAccepted: savedUpdatesSent, expiredSubscriptions: pushAlerts.prunedCount,
+    }));
+  }
   if (sourceAlerts.length) console.warn(JSON.stringify({ event: 'official_source_health', sources: sourceAlerts }));
 
   const finishedAt = new Date().toISOString();
   const status =
-    syncResult.errors.length === 0
+    syncResult.errors.length === 0 && sourceAlerts.length === 0
       ? 'success'
       : syncResult.syncedCount > 0 || syncResult.dedupedCount > 0
         ? 'partial'

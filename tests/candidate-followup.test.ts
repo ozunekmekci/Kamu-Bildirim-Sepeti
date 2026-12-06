@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { getApplicationStatus, getIstanbulDay } from '@/modules/announcements/application-status';
+import { getDeadlineDaysLeft, saveIngestedSourceCheckpoints } from '@/modules/announcements/filters';
+import { isAlertCandidate } from '@/modules/tracking/announcement-alerts';
 import { recordOfficialFollowups } from '@/modules/announcements/followup';
 import { enrichAnnouncementFromPdfText } from '@/modules/announcements/pdf-criteria';
 import { supplementalCheckDue } from '@/modules/announcements/supplemental-sources';
@@ -79,6 +82,21 @@ describe('saved candidate follow-up', () => {
     expect(await db.deleteNamedProfile('b', 2)).toBe(false);
   });
 
+  it('replaces rotating SBB references without discarding stable corroborating sources', async () => {
+    const db = new MemoryDbAdapter();
+    const sbbRef = { source: 'sbb' as const, sourceName: 'SBB Kamu İlan' };
+    const kariyer = { source: original.source, sourceName: original.sourceName, url: original.sourceUrl };
+    for (const kod of ['first', 'next', 'latest']) {
+      await db.upsertAnnouncements([{
+        ...original,
+        verifiedSources: [kariyer, { ...sbbRef, url: 'https://kamuilan.sbb.gov.tr/ilanDetay.aspx?kod=' + kod }],
+      }]);
+    }
+    expect((await db.getAnnouncementById(original.id))?.verifiedSources).toEqual([
+      kariyer, { ...sbbRef, url: 'https://kamuilan.sbb.gov.tr/ilanDetay.aspx?kod=latest' },
+    ]);
+  });
+
   it('anchors an excerpt to the actual PDF page', () => {
     const sourced = enrichAnnouncementFromPdfText({ ...original, sourceUrl: 'https://www.resmigazete.gov.tr/test.pdf' },
       'Kurum başlığı\fAdayların KPSS P3 puanı en az 70 olmalıdır.');
@@ -86,6 +104,56 @@ describe('saved candidate follow-up', () => {
       excerpt: 'Adayların KPSS P3 puanı en az 70 olmalıdır.',
       page: 2, url: 'https://www.resmigazete.gov.tr/test.pdf#page=2',
     });
+  });
+
+  it('keeps the last complete source transfer through RSS, rate limiting and out-of-order input', async () => {
+    const db = new MemoryDbAdapter();
+    const first = '2026-12-06T19:00:00.000Z';
+    const base: SourceCheckpoint = {
+      source: 'kariyer_kapisi', lastCheckedAt: first, lastSuccessfulFetchAt: first,
+      lastChangedAt: first, etag: null, lastModified: null, bodyHash: null, activeCount: 12, lastError: null,
+    };
+    const [full] = await saveIngestedSourceCheckpoints(db, [base], 'priority_source_runner');
+    for (const [at, lastError, mode] of [
+      ['2026-12-06T19:05:00.000Z', 'API fallback to RSS: HTTP 503', 'rss'],
+      ['2026-12-06T19:12:00.000Z', 'HTTP 429', 'rate_limited'],
+    ]) {
+      const [failed] = await saveIngestedSourceCheckpoints(db, [{
+        ...base, lastCheckedAt: at, lastSuccessfulFetchAt: at, lastError,
+      }], 'worker');
+      expect(failed).toMatchObject({
+        lastSuccessfulFetchAt: first, lastSuccessfulIngestAt: full.lastSuccessfulIngestAt,
+        lastSuccessfulRunner: 'priority_source_runner',
+      });
+      expect(sourceHealth(base.source, failed, Date.parse(at)).mode).toBe(mode);
+    }
+
+    const latest = '2026-12-06T19:30:00.000Z';
+    const [recovered] = await saveIngestedSourceCheckpoints(db, [{
+      ...base, lastCheckedAt: latest, lastSuccessfulFetchAt: latest,
+    }], 'priority_source_runner');
+    const [late] = await saveIngestedSourceCheckpoints(db, [base], 'worker');
+    expect(late).toEqual(recovered);
+    expect(recovered).toMatchObject({ lastSuccessfulRunner: 'priority_source_runner', lastFullFetchGapMs: 1_800_000 });
+  });
+
+  it('uses the same Istanbul day for display, deadline reminders and alert eligibility', () => {
+    const item = { ...original, deadlineAt: '2026-12-06' };
+    for (const [time, status, days, alert] of [
+      ['2026-12-06T20:59:00Z', 'acik', 0, true],
+      ['2026-12-06T21:00:00Z', 'kapali', -1, false],
+      ['2026-12-06T21:15:00Z', 'kapali', -1, false],
+    ] as const) {
+      const now = new Date(time);
+      expect(getApplicationStatus(item, getIstanbulDay(now))).toBe(status);
+      expect(getDeadlineDaysLeft(item.deadlineAt, now)).toBe(days);
+      expect(isAlertCandidate(item, now)).toBe(alert);
+    }
+    expect(getApplicationStatus({ ...item, publishedAt: '2026-12-07', deadlineAt: '2026-12-16' }, '2026-12-06'))
+      .toBe('yaklasan');
+    expect(getApplicationStatus({ ...item, deadlineAt: '2026-12-16' }, '2026-12-07')).toBe('acik');
+    expect(getApplicationStatus({ ...item, noticeType: 'iptal', deadlineAt: '2026-12-16' }, '2026-12-07'))
+      .toBe('kapali');
   });
 
   it('marks old source data as stale and waits longer after throttling', () => {

@@ -68,6 +68,7 @@ const SYNC_SOURCE_LABELS: Record<string, string> = {
 };
 
 type SyncCheckpoint = SourceCheckpoint & {
+  latestScannedCount?: number;
   latestListingSample?: { id: string; sourceListedOn: string; firstIngestedAt: string } | null;
 };
 
@@ -341,12 +342,15 @@ export function PublicInsightsClient({
                     )}
                   </div>
                   <div className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                    {cp.activeCount.toLocaleString('tr-TR')} aktif ilan
+                    {cp.activeCount.toLocaleString('tr-TR')} birincil kaynaklı açık ilan
                   </div>
                   <div className="text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
                     <div>Son kontrol denemesi {formatSyncTimestamp(cp.lastCheckedAt)}</div>
-                    <div>Son başarılı çekim {formatSyncTimestamp(cp.lastSuccessfulFetchAt)}</div>
-                    <div>Son başarılı aktarım {formatSyncTimestamp(cp.lastSuccessfulIngestAt)}</div>
+                    <div>Son tam çekim {formatSyncTimestamp(cp.lastSuccessfulFetchAt)}</div>
+                    <div>Son tam aktarım {formatSyncTimestamp(cp.lastSuccessfulIngestAt)}</div>
+                    {cp.latestScannedCount != null && !cp.lastError && (
+                      <div>Son taramada okunan {cp.latestScannedCount.toLocaleString('tr-TR')} kayıt</div>
+                    )}
                     {cp.lastTransferMs != null && (
                       <div>Çekimden aktarım sonuna {formatElapsed(cp.lastTransferMs)}</div>
                     )}

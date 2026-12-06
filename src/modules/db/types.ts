@@ -287,6 +287,8 @@ export interface DatabaseAdapter {
   listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]>;
   listEnrichedAnnouncementIds(): Promise<string[]>;
   listTrackedDetailsDue(before: string): Promise<string[]>;
+  listDetailCandidates(source: Announcement['source'], now: string, limit: number): Promise<Announcement[]>;
+  markDetailFailure(ids: string[], attemptedAt: string, reason: 'unavailable' | 'unverified'): Promise<void>;
   markDetailsReviewed(ids: string[], now: string): Promise<void>;
   listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]>;
   getAnnouncementById(id: string): Promise<Announcement | null>;

@@ -1,3 +1,4 @@
+import { getIstanbulDay } from './application-status';
 import { DEPARTMENTS } from '@/data/departments';
 import { normalizeTrSearch, toTurkishUpper } from '@/lib/turkish';
 import {
@@ -632,7 +633,7 @@ function hashSlug(text: string): string {
 }
 
 export function computeStatus(deadlineAt: string, referenceDate?: string): AnnouncementStatus {
-  const ref = referenceDate ?? new Date().toISOString().slice(0, 10);
+  const ref = referenceDate ?? getIstanbulDay();
   return deadlineAt >= ref ? 'acik' : 'kapali';
 }
 

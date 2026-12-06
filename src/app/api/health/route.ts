@@ -7,8 +7,18 @@ import { createEmailAdapter } from '@/modules/tracking';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const db = await getDb();
-  const announcements = await db.listAnnouncementStatuses();
+  const database = await (async () => {
+    try {
+      const db = await getDb();
+      return { db, announcements: await db.listAnnouncementStatuses() };
+    } catch {
+      return null;
+    }
+  })();
+  if (!database) {
+    return NextResponse.json({ status: 'unavailable', database: { mode: 'unavailable' } }, { status: 503 });
+  }
+  const { db, announcements } = database;
   const emailAdapter = createEmailAdapter();
   const paymentStatus = getPaymentProviderStatus();
   const vapid = getPublicVapidKey();

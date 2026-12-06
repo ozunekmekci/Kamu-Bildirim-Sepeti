@@ -63,3 +63,12 @@ Var olan D1 kontrol kayıtlarını, ilan olaylarını, teslim tablosunu ve siste
 - `npm run probe:sources -- --json` altı kaynağı kontrol etti. İlan.gov.tr yerel probu Worker tarayıcı bağlamı istedi. Yerel erişim ve canlı Worker erişimi ayrı gözlemler.
 - Yerel mini provalar RSS/tam çekim saati, ilk detay 503 ve İstanbul gece yarısı ayrışmasını yeniden üretti. RSS saatinin ilerlemesi ve eski çalıştırıcının kalması, 0001–0008 migrasyonlarıyla gerçek D1 UPSERT sorgusunun çalıştırıldığı yerel SQLite provasında da doğrulandı. Canlıda 429 sırasında yeşil genel tur ve farklı SBB sayaçları gözlendi.
 - Saha çalışmasıyla ölçülecekler kaynak kapsaması, bekleyen kadro sayısı, cihaz teslimi ve Android Play dağıtımı.
+
+## Uygulama kaydı ve saha başlangıcı
+
+- D1 kaybı Worker'da isteği kesiyor. Sağlık ucu HTTP 503 veriyor. Yerel geliştirme ve derleme bellek seçeneğini kullanabiliyor.
+- Tam çekim zamanları RSS veya 429 ile ilerlemiyor. Genel kapsama durumu, kaynak modu ve 429 yeniden deneme saati API'de ayrı alanlar. Kaynak uyarısı ile toparlanma Worker loglarında izlenebiliyor. Tam çekim, bağlayıcının planlanan tarama kapsamını ifade eder.
+- D1 `0009_detail_retry.sql` ile başarısız ilan ayrıntısı denemeleri 15 dakika bekliyor. Dış çalıştırıcı, ilan kaynak listesinden ayrılsa da D1'de bekleyen işi alıyor. Yaklaşan ilanlar sıraya dahil. Türkiye gün sınırı ve demo e-posta sayaç düzeltmesi devrede.
+- Bir canlı SBB çapraz bağlantısında 435 dönüşümlü URL gözlendi. Aynı ilanın dönüşümlü SBB bağlantısı tek kayda indirildi. Kararlı diğer kaynak referansları tutuluyor.
+- İlk saha örneklerinde Kariyer Kapısı (Doğu Karadeniz Kalkınma Ajansı), İŞKUR (Gelir İdaresi Başkanlığı avukat alımı) ve Yerel Yönetimler (Safranbolu Belediyesi) resmî liste bağlantıları üretimdeki karşılıklarıyla eşleşti. Ankara Yıldırım Beyazıt Üniversitesi ilanı, SBB bağlantısıyla birleşmiş Kariyer Kapısı kaydında bulundu. Safranbolu başvuru son tarihi doğrulanamadı. Resmî Gazete probunda alım kaydı çıkmadı. İlan.gov.tr canlı Worker kontrolünde 429 görüldü. Bu ilk gözlem kaynak başına kapsama veya kadro doğruluk yüzdesi vermez.
+- Bağımsız [GitHub çalıştırması](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47653545140) 6 Aralıkta SBB HTTP 403 ve Kariyer Kapısı RSS yedeği gösterdi. Pilotun bağımsız tam çekim kabulü açık. Cihaz teslimi, yerel takvim düzenleme ve Play imzalı Android dağıtımı fiziksel kabul bekliyor.

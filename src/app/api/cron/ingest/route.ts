@@ -25,6 +25,7 @@ interface IngestRequestPayload {
   sourceErrors?: unknown;
   triggeredBy?: unknown;
   stage?: unknown;
+  detailFailures?: unknown;
 }
 
 function authorizeCronRequest(request: Request): NextResponse | null {
@@ -59,9 +60,19 @@ export async function GET(request: Request) {
   }
 
   const db = await getDb();
+  const now = new Date();
+  if (new URL(request.url).searchParams.get('details') === '1') {
+    const timestamp = now.toISOString();
+    const [kariyer, sbb, iskur] = await Promise.all([
+      db.listDetailCandidates('kariyer_kapisi', timestamp, 30),
+      db.listDetailCandidates('sbb', timestamp, 35),
+      db.listDetailCandidates('iskur', timestamp, 35),
+    ]);
+    return NextResponse.json({ detailCandidates: [...kariyer, ...sbb, ...iskur] });
+  }
   const [previouslyEnriched, reviewIds] = await Promise.all([
     db.listEnrichedAnnouncementIds(),
-    db.listTrackedDetailsDue(new Date(Date.now() - 6 * 3_600_000).toISOString()),
+    db.listTrackedDetailsDue(new Date(now.getTime() - 6 * 3_600_000).toISOString()),
   ]);
   const due = new Set(reviewIds);
   const enrichedIds = previouslyEnriched.filter((id) => !due.has(id));
@@ -128,8 +139,16 @@ export async function POST(request: Request) {
 
   await recordOfficialFollowups(db, incomingItems);
   if (body.stage === 'details') {
-    await db.markDetailsReviewed(incomingItems.filter((item) => item.enrichmentStatus === 'enriched')
-      .map((item) => item.id), startedAt);
+    const succeeded = new Set(incomingItems.filter((item) => item.enrichmentStatus === 'enriched').map((item) => item.id));
+    await db.markDetailsReviewed([...succeeded], startedAt);
+    if (Array.isArray(body.detailFailures)) {
+      for (const reason of ['unavailable', 'unverified'] as const) {
+        const ids = body.detailFailures.slice(0, 80).flatMap((entry) =>
+          entry?.reason === reason && typeof entry.id === 'string' && entry.id.length <= 180 && !succeeded.has(entry.id)
+            ? [entry.id] : []);
+        await db.markDetailFailure(ids, startedAt, reason);
+      }
+    }
   }
 
   const checkpoints = (Array.isArray(body.checkpoints) ? body.checkpoints : []).filter(

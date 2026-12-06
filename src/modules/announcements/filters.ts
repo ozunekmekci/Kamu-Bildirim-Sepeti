@@ -1,3 +1,5 @@
+import { sourceHealth } from './source-health';
+import { getIstanbulDay } from './application-status';
 import { normalizeTrSearch } from '@/lib/turkish';
 import type { DatabaseAdapter, SavedSearchFilters } from '@/modules/db/types';
 import type {
@@ -16,7 +18,7 @@ import type {
 function parseUtcDayMs(dateInput: string | Date): number | null {
   if (dateInput instanceof Date) {
     if (Number.isNaN(dateInput.getTime())) return null;
-    return Date.UTC(dateInput.getUTCFullYear(), dateInput.getUTCMonth(), dateInput.getUTCDate());
+    return Date.parse(getIstanbulDay(dateInput));
   }
   const match = String(dateInput).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (match) {
@@ -25,7 +27,7 @@ function parseUtcDayMs(dateInput: string | Date): number | null {
   }
   const parsed = new Date(dateInput);
   if (Number.isNaN(parsed.getTime())) return null;
-  return Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
+  return Date.parse(getIstanbulDay(parsed));
 }
 
 export function getDeadlineDaysLeft(
@@ -368,18 +370,26 @@ export async function saveIngestedSourceCheckpoints(
   runner = 'cloudflare_worker',
 ): Promise<SourceCheckpoint[]> {
   const ingestedAt = new Date().toISOString();
+  if (checkpoints.length === 0) return [];
+  const previous = new Map((await db.listSourceCheckpoints()).map((cp) => [cp.source, cp]));
   const saved: SourceCheckpoint[] = [];
   for (const checkpoint of checkpoints) {
-    saved.push(
-      await db.upsertSourceCheckpoint({
-        ...checkpoint,
-        lastSuccessfulIngestAt: checkpoint.lastSuccessfulFetchAt ? ingestedAt : null,
-        lastSuccessfulRunner: checkpoint.lastSuccessfulFetchAt ? runner : null,
-        lastTransferMs: checkpoint.lastSuccessfulFetchAt
-          ? Math.max(0, Date.parse(ingestedAt) - Date.parse(checkpoint.lastSuccessfulFetchAt))
-          : null,
-      }),
-    );
+    const fetchedAt = !checkpoint.lastError && Number.isFinite(Date.parse(checkpoint.lastSuccessfulFetchAt ?? ''))
+      ? checkpoint.lastSuccessfulFetchAt! : null;
+    const result = await db.upsertSourceCheckpoint({
+      ...checkpoint,
+      lastSuccessfulFetchAt: fetchedAt,
+      lastSuccessfulIngestAt: fetchedAt ? ingestedAt : null,
+      lastSuccessfulRunner: fetchedAt ? runner : null,
+      lastTransferMs: fetchedAt ? Math.max(0, Date.parse(ingestedAt) - Date.parse(fetchedAt)) : null,
+    });
+    saved.push(result);
+    const prior = previous.get(result.source);
+    if (prior && sourceHealth(result.source, prior).status !== 'current' &&
+        sourceHealth(result.source, result).status === 'current') {
+      console.info(JSON.stringify({ event: 'official_source_recovered', source: result.source, runner }));
+    }
+    previous.set(result.source, result);
   }
   return saved;
 }

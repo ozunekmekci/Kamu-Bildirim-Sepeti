@@ -24,9 +24,17 @@ export function resetMemoryDb(): MemoryDbAdapter {
   return globalForDb.__kbsMemoryDb;
 }
 
+export class DatabaseUnavailableError extends Error {
+  constructor() {
+    super('Kalıcı veritabanı kullanılamıyor.');
+    this.name = 'DatabaseUnavailableError';
+  }
+}
+
 export async function getDb(): Promise<DatabaseAdapter> {
   if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return getMemoryDb();
 
+  const requiresD1 = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
   try {
     const cf = await import('@opennextjs/cloudflare');
     if (typeof cf.getCloudflareContext === 'function') {
@@ -42,7 +50,8 @@ export async function getDb(): Promise<DatabaseAdapter> {
       }
     }
   } catch {
-    // Fallback to singleton memory adapter outside Cloudflare Workers or when local D1 lacks schema
+    // Local development can start before its D1 schema is available.
   }
+  if (requiresD1) throw new DatabaseUnavailableError();
   return getMemoryDb();
 }

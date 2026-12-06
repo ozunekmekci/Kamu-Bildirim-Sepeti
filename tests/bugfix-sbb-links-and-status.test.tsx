@@ -233,7 +233,7 @@ describe('Bugfix: SBB Referer soft-404 links, SBB deterministic IDs, and RSS sta
     ]);
     const upsertQuery = capturedSql.find((q) => q.includes('ON CONFLICT(id) DO UPDATE SET'));
     expect(upsertQuery).toBeDefined();
-    expect(upsertQuery).toContain("WHEN announcements.deadline_at >= substr(excluded.updated_at, 1, 10) THEN 'acik'");
+    expect(upsertQuery).toContain("WHEN announcements.deadline_at >= ? THEN 'acik'");
   });
 
   it('renders SBB portal link and copy-institution action in AnnouncementDetailClient for SBB ilanDetay URLs', () => {

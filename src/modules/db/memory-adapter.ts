@@ -1,5 +1,5 @@
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
-import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
+import { getApplicationStatus, getIstanbulDay, withApplicationStatus } from '@/modules/announcements/application-status';
 import { filterAnnouncements } from '@/modules/announcements/filters';
 import { INITIAL_ANNOUNCEMENTS } from '@/modules/announcements/seed';
 import { classifyAnnouncement } from '@/modules/announcements/taxonomy';
@@ -42,7 +42,6 @@ import type {
   UserProfile,
 } from './types';
 
-const turkeyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
 
 function hasValidDeadline(item: Announcement): boolean {
   const time = Date.parse(item.deadlineAt);
@@ -64,11 +63,6 @@ function clonePosition(pos: AnnouncementPosition): AnnouncementPosition {
   };
 }
 
-function latestCheckpointTime(previous?: string | null, current?: string | null): string | null {
-  if (!current) return previous ?? null;
-  return previous && previous > current ? previous : current;
-}
-
 function cloneAnnouncement(item: Announcement): Announcement {
   const cls =
     item.employmentType && item.noticeType && item.examType
@@ -87,7 +81,7 @@ function cloneAnnouncement(item: Announcement): Announcement {
     examType: item.examType ?? cls?.examType ?? 'unspecified',
     enrichmentStatus: item.enrichmentStatus ?? 'pending',
     isDemo: item.isDemo ?? isLegacySeedId(item.id),
-    verifiedSources: item.verifiedSources ? item.verifiedSources.map((s) => ({ ...s })) : [],
+    verifiedSources: mergeVerifiedSources(undefined, item.verifiedSources),
     positions: item.positions ? item.positions.map(clonePosition) : undefined,
     criteria: {
       ...item.criteria,
@@ -110,6 +104,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   private userIdByEmail = new Map<string, string>();
   private sessions = new Map<string, Session>();
   private authTokens = new Map<string, AuthToken>();
+  private detailFailures = new Map<string, { attemptedAt: string; reason: 'unavailable' | 'unverified' }>();
   private detailReviews = new Map<string, string>();
   private namedProfiles = new Map<string, Map<CandidateSlot, NamedCandidateProfile>>();
   private checklist = new Map<string, Set<string>>();
@@ -378,7 +373,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   }
 
   async listAnnouncements(filter?: ListAnnouncementsFilter): Promise<Announcement[]> {
-    const today = turkeyDate.format(new Date());
+    const today = getIstanbulDay();
     const includePositions = filter?.includePositions !== false;
     const related = filter?.relatedListings;
     const all = Array.from(this.announcements.values()).filter((item) => !related ||
@@ -418,7 +413,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   }
 
   async listEnrichedAnnouncementIds(): Promise<string[]> {
-    const today = turkeyDate.format(new Date());
+    const today = getIstanbulDay();
     const ids: string[] = [];
     for (const rawItem of this.announcements.values()) {
       if (isDemoAnnouncement(rawItem)) continue;
@@ -440,7 +435,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   }
 
   async listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]> {
-    const today = turkeyDate.format(new Date());
+    const today = getIstanbulDay();
     const all = Array.from(this.announcements.values());
     const live = all.filter((item) => !isDemoAnnouncement(item));
     return (live.length > 0 ? live : all).map((item) => ({
@@ -497,7 +492,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
             cloned.deadlineAt === cloned.publishedAt
           ) {
             cloned.deadlineAt = existingByExt.deadlineAt;
-            const todayIso = new Date().toISOString().slice(0, 10);
+            const todayIso = getIstanbulDay();
             cloned.status = cloned.deadlineAt >= todayIso ? 'acik' : 'kapali';
           }
           cloned.quota = existingByExt.quota ?? cloned.quota;
@@ -593,11 +588,10 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   async upsertSourceCheckpoint(cp: SourceCheckpoint): Promise<SourceCheckpoint> {
     const previous = this.sourceCheckpoints.get(cp.source);
     const latest = previous && previous.lastCheckedAt > cp.lastCheckedAt ? previous : cp;
-    const newSuccess = cp.lastSuccessfulFetchAt &&
+    const fullSuccess = !cp.lastError && cp.lastSuccessfulFetchAt &&
       cp.lastSuccessfulFetchAt > (previous?.lastSuccessfulFetchAt ?? '');
-    const fullSuccess = newSuccess && !cp.lastError;
     const comparable = fullSuccess && cp.lastSuccessfulRunner &&
-      cp.lastSuccessfulRunner === previous?.lastSuccessfulRunner && !previous.lastError &&
+      cp.lastSuccessfulRunner === previous?.lastSuccessfulRunner &&
       previous.lastSuccessfulFetchAt;
     const copy = {
       ...latest,
@@ -606,12 +600,12 @@ export class MemoryDbAdapter implements DatabaseAdapter {
         ? latest.lastChangedAt ?? previous?.lastChangedAt ?? null : previous?.lastChangedAt ?? null,
       lastSuccessfulRunner: fullSuccess
         ? cp.lastSuccessfulRunner ?? previous?.lastSuccessfulRunner : previous?.lastSuccessfulRunner,
-      lastTransferMs: newSuccess ? cp.lastTransferMs ?? previous?.lastTransferMs : previous?.lastTransferMs,
+      lastTransferMs: fullSuccess ? cp.lastTransferMs ?? previous?.lastTransferMs : previous?.lastTransferMs,
       lastFullFetchGapMs: comparable
         ? Date.parse(cp.lastSuccessfulFetchAt!) - Date.parse(previous.lastSuccessfulFetchAt!)
         : previous?.lastFullFetchGapMs,
-      lastSuccessfulFetchAt: latestCheckpointTime(previous?.lastSuccessfulFetchAt, cp.lastSuccessfulFetchAt),
-      lastSuccessfulIngestAt: latestCheckpointTime(previous?.lastSuccessfulIngestAt, cp.lastSuccessfulIngestAt),
+      lastSuccessfulFetchAt: fullSuccess ? cp.lastSuccessfulFetchAt : previous?.lastSuccessfulFetchAt ?? null,
+      lastSuccessfulIngestAt: fullSuccess ? cp.lastSuccessfulIngestAt ?? null : previous?.lastSuccessfulIngestAt ?? null,
     };
     this.sourceCheckpoints.set(copy.source, copy);
     return { ...copy };
@@ -624,11 +618,11 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   }
 
   async markExpiredAnnouncements(
-    referenceDate = new Date().toISOString().slice(0, 10),
+    referenceDate = getIstanbulDay(),
   ): Promise<number> {
     let changed = 0;
     for (const [id, item] of this.announcements.entries()) {
-      if (item.status === 'acik' && item.deadlineAt < referenceDate) {
+      if (item.status === 'acik' && item.deadlineAt && item.deadlineAt < referenceDate) {
         this.announcements.set(id, { ...item, status: 'kapali' });
         changed += 1;
       }
@@ -686,9 +680,43 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     }).sort((a, b) => (this.detailReviews.get(a) ?? '').localeCompare(this.detailReviews.get(b) ?? '')).slice(0, 12);
   }
 
+  async listDetailCandidates(source: Announcement['source'], now: string, limit: number): Promise<Announcement[]> {
+    const today = getIstanbulDay(new Date(now));
+    const cutoff = new Date(Date.parse(now) - 15 * 60_000).toISOString();
+    const reviewBefore = new Date(Date.parse(now) - 6 * 3_600_000).toISOString();
+    const noticeAfter = getIstanbulDay(new Date(Date.parse(now) - 30 * 86_400_000));
+    const saved = new Set([...this.saved.values()].map(({ announcementId }) => announcementId));
+    return [...this.announcements.values()].filter((item) => {
+      if (item.source !== source || item.isDemo || item.cancellationUrl ||
+        (this.detailFailures.get(item.id)?.attemptedAt ?? '') >= cutoff) return false;
+      if (['iptal', 'duzeltme', 'sonuc'].includes(item.noticeType ?? '')) {
+        return item.enrichmentStatus !== 'enriched' && (item.sourceListedOn ?? item.publishedAt) >= noticeAfter;
+      }
+      return withApplicationStatus(item, today).status !== 'kapali' && item.deadlineAt >= today && (
+        item.enrichmentStatus !== 'enriched' || item.criteria.requirementsReviewed === undefined ||
+        (this.positionsByAnnouncement.get(item.id) ?? []).some((pos) => pos.criteria?.requirementsReviewed === undefined) ||
+        (saved.has(item.id) && (this.detailReviews.get(item.id) ?? '') < reviewBefore)
+      );
+    }).sort((a, b) => (this.detailFailures.get(a.id)?.attemptedAt ?? '').localeCompare(this.detailFailures.get(b.id)?.attemptedAt ?? '') ||
+      b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
+      .slice(0, limit).map((item) => withApplicationStatus(cloneAnnouncement(item), today));
+  }
+
+  async markDetailFailure(ids: string[], attemptedAt: string, reason: 'unavailable' | 'unverified'): Promise<void> {
+    for (const id of ids) {
+      if ((this.detailFailures.get(id)?.attemptedAt ?? '') < attemptedAt &&
+          (this.detailReviews.get(id) ?? '') < attemptedAt) {
+        this.detailFailures.set(id, { attemptedAt, reason });
+      }
+    }
+  }
+
   async markDetailsReviewed(ids: string[], now: string): Promise<void> {
     for (const id of ids) {
-      if ((this.detailReviews.get(id) ?? '') < now) this.detailReviews.set(id, now);
+      if ((this.detailReviews.get(id) ?? '') < now &&
+          (this.detailFailures.get(id)?.attemptedAt ?? '') <= now) {
+        this.detailReviews.set(id, now);
+      }
     }
   }
 

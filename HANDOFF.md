@@ -1,17 +1,19 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-06 22:58 +03:00
-- **Status:** READY (güvenilirlik incelemesi ve çözüm planı hazır, uygulama adımları açık)
+- **Updated:** 2026-12-06 23:16 +03:00
+- **Status:** WIP (güvenilirlik paketi doğrulandı, üretim yayını sürüyor)
 - **Branch / HEAD:** Uygulama revizyonu `3b67375`, `main` ve `codex/kaynaklar-ve-aday-takibi` dallarında. Bu kayıt ayrı bir belge commit'idir.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `33e2d7ea-4d7c-4d4c-99ea-81606cd16b10`, Cron `*/5 * * * *`.
 - **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0008`.
-- **Verified Commands:** 6 Aralıkta `npx vitest run --no-file-parallelism` 439/439, `npm run lint`, `npx tsc --noEmit`, `npm run build` ve `CIRCLE_NODE_TOTAL=1 npm run build:worker` geçti. Önceki yayın doğrulamaları ilerleme defterinde.
+- **Verified Commands:** 445/445 Vitest, lint, TypeScript, Next.js/Worker derlemeleri, Chromium, Wrangler dry-run ve yerel workerd D1 hata/yazı/yeniden deneme provası geçti.
 
 ## Current Goal
 
 Kalıcı yazı, kaynak kapsaması, kadro doğrulaması ve gerçek cihaz teslimini güvenilir hâle getirmek. [Güvenilirlik planı](docs/RELIABILITY_PLAN.md#uygulama-sırası-ve-kabul-ölçütleri) · [Aday takibi ve mobil yayın](docs/ROADMAP.md#aday-takibi-ve-android-uygulama-planı)
 
 ## Completed Since Last Handoff
+
+- D1 hata davranışı, tam çekim ölçümü, detay yeniden denemesi, İstanbul gün sınırı, demo e-posta ve SBB bağlantı birikimi düzeltildi. `0009_detail_retry.sql` yerel D1 üzerinde doğrulandı. [Uygulama ve saha kaydı](docs/RELIABILITY_PLAN.md#uygulama-kaydı-ve-saha-başlangıcı)
 
 - Canlı durum ve yerel hata provalarıyla yedi bulgu kaydedildi. D1 geçici bellek riski kod ve mevcut testle, RSS saati bellek ve migrasyonlu SQLite provasıyla, detay kuyruğu ve İstanbul gece yarısı yerel provalarla doğrulandı. İlan.gov.tr genel tur başarılıyken yaklaşık 17 saattir güncellenmemişti. Bu inceleme uygulama veya üretim verisinde değişiklik yapmadı. [Bulgular ve kabul ölçütleri](docs/RELIABILITY_PLAN.md)
 - Web ve iOS'ta doğrulanmış ilan değişiklikleri, iptal, düzeltme ve ilişkilendirilebilen sonraki duyurular; belge hazırlığı ve kadro şartı kanıtı eklendi. D1 `0008` kalıcı olayları, belge işaretlerini ve iki ek Premium profili tutuyor.
@@ -33,7 +35,7 @@ Kalıcı yazı, kaynak kapsaması, kadro doğrulaması ve gerçek cihaz teslimin
 
 ## Next Atomic Steps
 
-1. Güvenilirlik planındaki G1 için üretim Worker'ında eksik D1 ve şema hatasını simüle eden regresyon provasıyla başla.
+1. Üretimde `0009` migrasyonunu uygula, Worker paketini yayınla ve canlı sağlık, kaynak durumu ile öncelikli çalıştırıcıyı doğrula.
 2. Tam çekim ile RSS/429 durumlarını ayır, bağımsız SBB ve Kariyer Kapısı çalıştırıcısını salt okunur saha ölçümüyle doğrula.
 3. SideStore 0.5.0 (7) ile iPhone'da kayıt, belge ve takvim düzenleme akışını doğrula. Kurulu web uygulamasında tek Web Push teslimini ve ilana dönüşü dene. Play App Signing sağlandığında Android eşleştirmesini ve Play kurulumunu doğrula.
 

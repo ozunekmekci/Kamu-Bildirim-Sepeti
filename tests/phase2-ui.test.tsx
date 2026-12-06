@@ -364,7 +364,7 @@ describe('Kamu Bildirim Sepeti Phase 2 UI Tests', () => {
         expect(screen.getByText(/^Doğrulandı$/i)).toBeInTheDocument();
       });
       expect(screen.getByText(/28 ilan/i)).toBeInTheDocument();
-      expect(screen.getByText(/3 bildirim/i)).toBeInTheDocument();
+      expect(screen.getByText(/3 e-posta/i)).toBeInTheDocument();
     });
   });
 

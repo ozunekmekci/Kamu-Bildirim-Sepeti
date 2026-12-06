@@ -22,6 +22,7 @@ import {
 } from '@/modules/identity';
 import {
   dispatchPendingReminders,
+  NoopEmailAdapter,
   InMemoryEmailAdapter,
   saveAnnouncementForUser,
   TrackingError,
@@ -235,6 +236,12 @@ describe('tracking and billing', () => {
 
     // Upgrade to premium
     await changeUserPlan(db, user.id, 'premium');
+    const demoDispatch = await dispatchPendingReminders(db, new NoopEmailAdapter(), refDate);
+    expect(demoDispatch.sentCount).toBe(0);
+    expect(await db.hasReminderLog(user.id, openAnnouncement.id, 'deadline_30d')).toBe(false);
+    await db.updateApplicationProgress(user.id, openAnnouncement.id, 'applied');
+    expect((await dispatchPendingReminders(db, emailAdapter, refDate)).sentCount).toBe(0);
+    await db.updateApplicationProgress(user.id, openAnnouncement.id, 'preparing');
     const premDispatch = await dispatchPendingReminders(db, emailAdapter, refDate);
     expect(premDispatch.sentCount).toBe(1);
     expect(emailAdapter.sent).toHaveLength(1);

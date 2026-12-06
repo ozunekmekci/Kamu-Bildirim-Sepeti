@@ -1,7 +1,7 @@
 import type { WatchPreferences } from '@/data/locations';
 import { normalizeTrSearch } from '@/lib/turkish';
-import { getApplicationStatus, withApplicationStatus } from '@/modules/announcements/application-status';
-import { resolveOfficialLink } from '@/modules/announcements/official-link';
+import { getApplicationStatus, getIstanbulDay, withApplicationStatus } from '@/modules/announcements/application-status';
+import { isSbbRefererProtectedUrl, resolveOfficialLink } from '@/modules/announcements/official-link';
 import { filterAnnouncements } from '@/modules/announcements/filters';
 import { classifyAnnouncement, isPublicRecruitmentResmiGazeteItem } from '@/modules/announcements/taxonomy';
 import type {
@@ -63,7 +63,6 @@ export interface D1DatabaseLike {
 
 const LEGACY_SEED_ID_PATTERN = /^(kk|isk|rg)-2026-\d+$/i;
 const D1_BATCH_CHUNK_SIZE = 30;
-const turkeyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
 
 export function isLegacySeedId(id: string): boolean {
   return LEGACY_SEED_ID_PATTERN.test(id);
@@ -77,16 +76,15 @@ export function mergeVerifiedSources(
   existing: VerifiedSourceRef[] | undefined,
   incoming: VerifiedSourceRef[] | undefined,
 ): VerifiedSourceRef[] {
-  const seen = new Set<string>();
-  const merged: VerifiedSourceRef[] = [];
+  const merged = new Map<string, VerifiedSourceRef>();
   for (const ref of [...(existing ?? []), ...(incoming ?? [])]) {
     if (!ref || !ref.source || !ref.url) continue;
-    const key = `${ref.source}:${ref.url}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push({ ...ref });
+    // SBB issues a different token for the same listing on each scan.
+    const volatileSbb = ref.source === 'sbb' && isSbbRefererProtectedUrl(ref.url);
+    const key = volatileSbb ? 'sbb:detail' : `${ref.source}:${ref.url}`;
+    if (volatileSbb || !merged.has(key)) merged.set(key, { ...ref });
   }
-  return merged;
+  return [...merged.values()];
 }
 
 export function isNoisyNonRecruitmentRow(
@@ -157,14 +155,14 @@ function safeParseVerifiedSources(raw: unknown): VerifiedSourceRef[] {
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    return mergeVerifiedSources(undefined, parsed.filter(
       (item): item is VerifiedSourceRef =>
         Boolean(item) &&
         typeof item === 'object' &&
         typeof (item as VerifiedSourceRef).source === 'string' &&
         typeof (item as VerifiedSourceRef).sourceName === 'string' &&
         typeof (item as VerifiedSourceRef).url === 'string',
-    );
+    ));
   } catch {
     return [];
   }
@@ -959,7 +957,7 @@ export class D1Adapter implements DatabaseAdapter {
     const filteredSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const statement = this.db.prepare(`SELECT * FROM announcements ${filteredSql} ORDER BY published_at DESC`);
     const res = await (bindings.length ? statement.bind(...bindings) : statement).all<Record<string, unknown>>();
-    const today = turkeyDate.format(new Date());
+    const today = getIstanbulDay();
     const all = (res.results ?? []).map((row) => mapAnnouncementRow(row, today));
     const hasLive = all.some((item) => !isDemoAnnouncement(item));
     const shouldExcludeDemo =
@@ -1028,7 +1026,7 @@ export class D1Adapter implements DatabaseAdapter {
       }
     }
 
-    const today = turkeyDate.format(new Date());
+    const today = getIstanbulDay();
     const ids: string[] = [];
     for (const row of annRes.results ?? []) {
       const id = String(row.id);
@@ -1069,7 +1067,7 @@ export class D1Adapter implements DatabaseAdapter {
       CASE WHEN NULLIF(notice_type, '') IS NULL THEN summary END AS summary
       FROM announcements`).all<Record<string, unknown>>();
     const live = rows.filter((row) => !isDemoAnnouncement({ id: String(row.id), isDemo: Boolean(Number(row.is_demo)) }));
-    const today = turkeyDate.format(new Date());
+    const today = getIstanbulDay();
     return (live.length > 0 ? live : rows).map((row) => {
       const id = String(row.id);
       const source = String(row.source) as Announcement['source'];
@@ -1172,7 +1170,7 @@ export class D1Adapter implements DatabaseAdapter {
     let inserted = 0;
     let updated = 0;
     const now = new Date().toISOString();
-    const todayDate = now.slice(0, 10);
+    const todayDate = getIstanbulDay(new Date(now));
     const stmts: D1PreparedStatementLike[] = [];
 
     for (const item of items) {
@@ -1277,7 +1275,7 @@ export class D1Adapter implements DatabaseAdapter {
                     AND excluded.enrichment_status != 'enriched'
                     AND (announcements.deadline_at > excluded.deadline_at OR excluded.deadline_at = excluded.published_at)
                   THEN CASE
-                    WHEN announcements.deadline_at >= substr(excluded.updated_at, 1, 10) THEN 'acik'
+                    WHEN announcements.deadline_at >= ? THEN 'acik'
                     ELSE 'kapali'
                   END
                   ELSE excluded.status
@@ -1365,6 +1363,7 @@ export class D1Adapter implements DatabaseAdapter {
               item.lastSeenAt ?? now,
               isDemoInt,
               sourceListedOn,
+              todayDate,
             )
         : null;
 
@@ -1511,7 +1510,7 @@ export class D1Adapter implements DatabaseAdapter {
           last_checked_at = MAX(last_checked_at, excluded.last_checked_at),
           last_full_fetch_gap_ms = CASE
             WHEN excluded.last_successful_runner = last_successful_runner
-              AND excluded.last_error IS NULL AND last_error IS NULL
+              AND excluded.last_error IS NULL
               AND excluded.last_successful_fetch_at > last_successful_fetch_at
             THEN CAST(ROUND((julianday(excluded.last_successful_fetch_at) - julianday(last_successful_fetch_at)) * 86400000) AS INTEGER)
             ELSE last_full_fetch_gap_ms END,
@@ -1522,7 +1521,9 @@ export class D1Adapter implements DatabaseAdapter {
             WHEN excluded.last_successful_fetch_at > COALESCE(last_successful_fetch_at, '')
             THEN COALESCE(excluded.last_transfer_ms, last_transfer_ms) ELSE last_transfer_ms END,
           last_successful_fetch_at = NULLIF(MAX(COALESCE(last_successful_fetch_at, ''), COALESCE(excluded.last_successful_fetch_at, '')), ''),
-          last_successful_ingest_at = NULLIF(MAX(COALESCE(last_successful_ingest_at, ''), COALESCE(excluded.last_successful_ingest_at, '')), '')
+          last_successful_ingest_at = CASE
+            WHEN excluded.last_successful_fetch_at > COALESCE(last_successful_fetch_at, '')
+            THEN excluded.last_successful_ingest_at ELSE last_successful_ingest_at END
         RETURNING *`,
       )
       .bind(
@@ -1534,10 +1535,10 @@ export class D1Adapter implements DatabaseAdapter {
         cp.lastChangedAt ?? null,
         cp.activeCount ?? 0,
         cp.lastError ?? null,
-        cp.lastSuccessfulFetchAt ?? null,
-        cp.lastSuccessfulIngestAt ?? null,
+        cp.lastError ? null : cp.lastSuccessfulFetchAt ?? null,
+        cp.lastError ? null : cp.lastSuccessfulIngestAt ?? null,
         cp.lastError ? null : cp.lastSuccessfulRunner ?? null,
-        cp.lastTransferMs ?? null,
+        cp.lastError ? null : cp.lastTransferMs ?? null,
       )
       .first<Record<string, unknown>>();
     if (!row) throw new Error('Kaynak kontrol kaydı yazılamadı.');
@@ -1552,13 +1553,13 @@ export class D1Adapter implements DatabaseAdapter {
   }
 
   async markExpiredAnnouncements(
-    referenceDate = new Date().toISOString().slice(0, 10),
+    referenceDate = getIstanbulDay(),
   ): Promise<number> {
     const now = new Date().toISOString();
     const res = await this.db
       .prepare(
         `UPDATE announcements SET status = 'kapali', updated_at = ?
-         WHERE status = 'acik' AND deadline_at < ?`,
+         WHERE status = 'acik' AND deadline_at != '' AND deadline_at < ?`,
       )
       .bind(now, referenceDate)
       .run();
@@ -1638,14 +1639,49 @@ export class D1Adapter implements DatabaseAdapter {
     return (result.results ?? []).map(({ id }) => id);
   }
 
+  async listDetailCandidates(source: Announcement['source'], now: string, limit: number): Promise<Announcement[]> {
+    const today = getIstanbulDay(new Date(now));
+    const cutoff = new Date(Date.parse(now) - 15 * 60_000).toISOString();
+    const reviewBefore = new Date(Date.parse(now) - 6 * 3_600_000).toISOString();
+    const noticeAfter = getIstanbulDay(new Date(Date.parse(now) - 30 * 86_400_000));
+    const { results = [] } = await this.db.prepare(
+      `SELECT a.* FROM announcements a WHERE a.source = ? AND a.is_demo = 0
+       AND a.cancellation_url IS NULL AND COALESCE(a.last_detail_attempt_at, '') < ?
+       AND ((COALESCE(a.notice_type, 'ilan') = 'ilan' AND a.status IN ('acik', 'yaklasan') AND a.deadline_at >= ?
+         AND (a.enrichment_status != 'enriched'
+           OR json_extract(a.criteria_json, '$.requirementsReviewed') IS NULL
+           OR EXISTS (SELECT 1 FROM announcement_positions p WHERE p.announcement_id = a.id
+             AND json_extract(p.criteria_json, '$.requirementsReviewed') IS NULL)
+           OR (COALESCE(a.last_detail_review_at, '') < ? AND EXISTS
+             (SELECT 1 FROM saved_announcements s WHERE s.announcement_id = a.id))))
+         OR (a.notice_type IN ('iptal', 'duzeltme', 'sonuc') AND a.enrichment_status != 'enriched'
+           AND COALESCE(a.source_listed_on, a.published_at) >= ?))
+       ORDER BY a.last_detail_attempt_at, a.published_at DESC, a.id LIMIT ?`,
+    ).bind(source, cutoff, today, reviewBefore, noticeAfter, limit).all<Record<string, unknown>>();
+    return results.map((row) => mapAnnouncementRow(row, today));
+  }
+
+  async markDetailFailure(ids: string[], attemptedAt: string, reason: 'unavailable' | 'unverified'): Promise<void> {
+    const unique = [...new Set(ids)];
+    for (let i = 0; i < unique.length; i += 80) {
+      const batch = unique.slice(i, i + 80);
+      await this.db.prepare(
+        `UPDATE announcements SET last_detail_attempt_at = ?, last_detail_error = ?
+         WHERE id IN (${batch.map(() => '?').join(',')}) AND COALESCE(last_detail_attempt_at, '') < ?
+         AND COALESCE(last_detail_review_at, '') < ?`,
+      ).bind(attemptedAt, reason, ...batch, attemptedAt, attemptedAt).run();
+    }
+  }
+
   async markDetailsReviewed(ids: string[], now: string): Promise<void> {
     const unique = [...new Set(ids)];
     for (let i = 0; i < unique.length; i += 80) {
       const batch = unique.slice(i, i + 80);
       await this.db.prepare(
-        `UPDATE announcements SET last_detail_review_at = ?
-         WHERE id IN (${batch.map(() => '?').join(',')}) AND COALESCE(last_detail_review_at, '') < ?`,
-      ).bind(now, ...batch, now).run();
+        `UPDATE announcements SET last_detail_review_at = ?, last_detail_error = NULL
+         WHERE id IN (${batch.map(() => '?').join(',')}) AND COALESCE(last_detail_review_at, '') < ?
+         AND COALESCE(last_detail_attempt_at, '') <= ?`,
+      ).bind(now, ...batch, now, now).run();
     }
   }
 
@@ -1778,7 +1814,7 @@ export class D1Adapter implements DatabaseAdapter {
     ]);
     const savedUpdates = Map.groupBy((updates.results ?? []).map(mapUpdate), (row) => row.announcementId);
     const checkedItems = Map.groupBy(checklist.results ?? [], (row) => row.announcement_id);
-    const today = turkeyDate.format(new Date());
+    const today = getIstanbulDay();
     return (saved.results ?? []).map((row) => ({
       savedAt: String(row.saved_at),
       applicationProgress: row.application_progress as ApplicationProgress,

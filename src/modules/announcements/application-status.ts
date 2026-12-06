@@ -1,6 +1,10 @@
 import type { Announcement, AnnouncementStatus } from './types';
 
 const turkeyDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
+export function getIstanbulDay(date = new Date()): string {
+  return turkeyDate.format(date);
+}
+
 const startDateLabel = new Intl.DateTimeFormat('tr-TR', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 });
@@ -21,9 +25,12 @@ export function withApplicationStatus(item: Announcement, today?: string): Annou
 
 export function getApplicationStatus(
   item: Pick<Announcement, 'id' | 'status' | 'noticeType' | 'source' | 'publishedAt' | 'deadlineAt'>,
-  today?: string,
+  today = getIstanbulDay(),
 ): AnnouncementStatus {
   if (verifiedCancellations.has(item.id) || item.status === 'kapali' || item.noticeType === 'iptal') return 'kapali';
+
+  const deadlineDay = item.deadlineAt.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(deadlineDay) && deadlineDay < today) return 'kapali';
 
   // These connectors use publishedAt for the official application start day.
   if (
@@ -31,7 +38,7 @@ export function getApplicationStatus(
     (item.noticeType ?? 'ilan') === 'ilan' &&
     /^\d{4}-\d{2}-\d{2}$/.test(item.publishedAt) &&
     item.publishedAt <= item.deadlineAt &&
-    item.publishedAt > (today ?? turkeyDate.format(new Date()))
+    item.publishedAt > today
   ) {
     return 'yaklasan';
   }

@@ -37,7 +37,10 @@ export interface EnrichPdfBatchOptions {
   pdfExtractor?: PdfTextExtractorFn;
 }
 
+type DetailFailure = { id: string; reason: 'unavailable' | 'unverified' };
+
 export interface EnrichPdfBatchResult {
+  failures: DetailFailure[];
   items: Announcement[];
   positionsByAnnouncementId: Record<string, AnnouncementPosition[]>;
   pdfEnrichedCount: number;
@@ -160,10 +163,19 @@ export async function fetchAlreadyEnrichedIds(
   cronSecret: string,
   fetcher?: typeof fetch,
 ): Promise<Set<string>> {
-  const fetchFn = resolveFetchFn(fetcher);
-  if (!fetchFn || !cronSecret) return new Set();
+  return (await fetchDetailWork(target, cronSecret, fetcher, false)).skipIds;
+}
 
-  const endpoint = `${target.replace(/\/+$/, '')}/api/cron/ingest`;
+async function fetchDetailWork(
+  target: string,
+  cronSecret: string,
+  fetcher?: typeof fetch,
+  includeDetails = true,
+): Promise<{ skipIds: Set<string>; candidates?: Announcement[] }> {
+  const fetchFn = resolveFetchFn(fetcher);
+  if (!fetchFn || !cronSecret) return { skipIds: new Set<string>() };
+
+  const endpoint = `${target.replace(/\/+$/, '')}/api/cron/ingest${includeDetails ? '?details=1' : ''}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
@@ -175,16 +187,16 @@ export async function fetchAlreadyEnrichedIds(
       },
       signal: controller.signal,
     });
-    if (!response.ok) return new Set();
+    if (!response.ok) return { skipIds: new Set<string>() };
 
-    const payload = (await response.json()) as { enrichedIds?: unknown };
-    if (!Array.isArray(payload?.enrichedIds)) return new Set();
-
-    return new Set(
-      payload.enrichedIds.filter((id): id is string => typeof id === 'string' && id.length > 0),
-    );
+    const payload = (await response.json()) as { enrichedIds?: unknown; detailCandidates?: Announcement[] };
+    return {
+      skipIds: new Set((Array.isArray(payload?.enrichedIds) ? payload.enrichedIds : [])
+        .filter((id): id is string => typeof id === 'string' && id.length > 0)),
+      candidates: Array.isArray(payload?.detailCandidates) ? payload.detailCandidates : undefined,
+    };
   } catch {
-    return new Set();
+    return { skipIds: new Set<string>() };
   } finally {
     clearTimeout(timer);
   }
@@ -199,11 +211,12 @@ async function enrichKariyerBatch(
   items: Announcement[];
   positionsByAnnouncementId: Record<string, AnnouncementPosition[]>;
   enrichedCount: number;
+  failures: DetailFailure[];
 }> {
   const updatedItems = [...items];
   const positionsByAnnouncementId: Record<string, AnnouncementPosition[]> = {};
   if (enrichLimit <= 0) {
-    return { items: updatedItems, positionsByAnnouncementId, enrichedCount: 0 };
+    return { items: updatedItems, positionsByAnnouncementId, enrichedCount: 0, failures: [] };
   }
 
   const candidateIndices: number[] = [];
@@ -217,6 +230,7 @@ async function enrichKariyerBatch(
 
   let cursor = 0;
   let enrichedCount = 0;
+  const failures: DetailFailure[] = [];
 
   async function worker(): Promise<void> {
     while (cursor < candidateIndices.length) {
@@ -232,12 +246,14 @@ async function enrichKariyerBatch(
         updatedItems[idx] = enriched;
         if (enriched.enrichmentStatus === 'enriched') {
           enrichedCount += 1;
+        } else {
+          failures.push({ id: base.id, reason: 'unavailable' });
         }
         if (enriched.positions && enriched.positions.length > 0) {
           positionsByAnnouncementId[enriched.id] = enriched.positions;
         }
       } catch {
-        // Keep base listing item if detail fetch fails
+        failures.push({ id: base.id, reason: 'unavailable' });
       }
     }
   }
@@ -245,7 +261,7 @@ async function enrichKariyerBatch(
   const workerCount = Math.min(DETAIL_CONCURRENCY, candidateIndices.length);
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
-  return { items: updatedItems, positionsByAnnouncementId, enrichedCount };
+  return { items: updatedItems, positionsByAnnouncementId, enrichedCount, failures };
 }
 
 /**
@@ -263,11 +279,13 @@ export async function enrichPdfBatch(
   const ocrLimit = Math.max(0, Math.floor(options.ocrLimit));
   const skipIds = options.skipIds;
   const extractor = options.pdfExtractor ?? extractTextFromPdfBuffer;
+  const failures: DetailFailure[] = [];
 
   if (pdfLimit <= 0) {
     return {
       items: updatedItems,
       positionsByAnnouncementId,
+      failures,
       pdfEnrichedCount: 0,
       ocrUsedCount: 0,
       skippedCount: 0,
@@ -298,6 +316,7 @@ export async function enrichPdfBatch(
     return {
       items: updatedItems,
       positionsByAnnouncementId,
+      failures,
       pdfEnrichedCount: 0,
       ocrUsedCount: 0,
       skippedCount,
@@ -321,7 +340,10 @@ export async function enrichPdfBatch(
           timeoutMs: 15_000,
           fetcher: options.fetcher,
         });
-        if (!buffer) continue;
+        if (!buffer) {
+          failures.push({ id: base.id, reason: 'unavailable' });
+          continue;
+        }
 
         const direct = await extractor(buffer, { enableOcr: false });
         if (direct.text.trim().length >= MIN_PDF_ENRICH_CHARS) {
@@ -336,9 +358,11 @@ export async function enrichPdfBatch(
 
         if (ocrLimit > 0 && ocrQueue.length < ocrLimit) {
           ocrQueue.push({ idx, buffer });
+        } else {
+          failures.push({ id: base.id, reason: 'unverified' });
         }
       } catch {
-        // Keep base listing item if PDF fetch or extraction fails
+        failures.push({ id: base.id, reason: 'unavailable' });
       }
     }
   }
@@ -361,15 +385,18 @@ export async function enrichPdfBatch(
         if (enriched.positions && enriched.positions.length > 0) {
           positionsByAnnouncementId[enriched.id] = enriched.positions;
         }
+      } else {
+        failures.push({ id: base.id, reason: 'unverified' });
       }
     } catch {
-      // Keep base listing item if OCR fails
+      failures.push({ id: base.id, reason: 'unavailable' });
     }
   }
 
   return {
     items: updatedItems,
     positionsByAnnouncementId,
+    failures,
     pdfEnrichedCount,
     ocrUsedCount,
     skippedCount,
@@ -388,13 +415,7 @@ export async function runSyncRemote(
   const requests = fetchFn;
   if (!options.dryRun && !cronSecret) throw new Error('A source ingest secret is required.');
 
-  const [v2, skipIds] = await Promise.all([
-    fetchAllOfficialSourcesV2(fetchFn, { timeoutMs: 12_000, priorityOnly: options.priorityOnly }),
-    deps?.alreadyEnrichedIds ??
-      (!options.dryRun && cronSecret && (options.pdfLimit > 0 || options.enrichLimit > 0)
-        ? fetchAlreadyEnrichedIds(options.target, cronSecret, fetchFn)
-        : new Set<string>()),
-  ]);
+  const v2 = await fetchAllOfficialSourcesV2(fetchFn, { timeoutMs: 12_000, priorityOnly: options.priorityOnly });
   const trigger = options.priorityOnly ? 'priority_source_runner' : 'github_actions_sync_remote';
   let totalInserted = 0;
   let totalUpdated = 0;
@@ -405,6 +426,7 @@ export async function runSyncRemote(
     items: Announcement[],
     positions: Record<string, AnnouncementPosition[]>,
     includeCheckpoints: boolean,
+    detailFailures: DetailFailure[] = [],
   ) {
     for (let i = 0; i < Math.max(items.length, 1); i += INGEST_CHUNK_SIZE) {
       const chunk = items.slice(i, i + INGEST_CHUNK_SIZE);
@@ -418,6 +440,7 @@ export async function runSyncRemote(
         sourceErrors: isLastChunk && includeCheckpoints ? v2.errors : [],
         triggeredBy: trigger,
         stage: includeCheckpoints ? 'listings' : 'details',
+        ...(isLastChunk && detailFailures.length ? { detailFailures } : {}),
       });
       const request = () => requests(options.target + '/api/cron/ingest', {
         method: 'POST',
@@ -460,19 +483,36 @@ export async function runSyncRemote(
     }));
   }
 
+  const work = !options.dryRun && cronSecret && !deps?.alreadyEnrichedIds && (options.pdfLimit > 0 || options.enrichLimit > 0)
+    ? await fetchDetailWork(options.target, cronSecret, fetchFn) : undefined;
+  const skipIds = deps?.alreadyEnrichedIds ?? work?.skipIds ?? new Set<string>();
+
   // Cycle through pending detail records so an unreadable first page cannot starve the rest.
   const offset = v2.items.length ? Math.floor(Date.now() / 300_000) % v2.items.length : 0;
-  const candidates = [...v2.items.slice(offset), ...v2.items.slice(0, offset)]
+  const listedCandidates = [...v2.items.slice(offset), ...v2.items.slice(0, offset)]
     .filter((item) => item.enrichmentStatus !== 'enriched' && (
-      (item.status === 'acik' && (item.noticeType ?? 'ilan') === 'ilan') ||
+      ((item.status === 'acik' || item.status === 'yaklasan') && (item.noticeType ?? 'ilan') === 'ilan') ||
       (isFollowupNotice(item) && Date.parse(item.sourceListedOn ?? item.publishedAt) > Date.now() - 30 * 86_400_000)
     ));
+  const candidates = work?.candidates?.filter((item) => {
+    if (item.source === 'kariyer_kapisi') return true;
+    try {
+      const url = new URL(item.sourceUrl);
+      if (url.protocol !== 'https:') return false;
+      if (item.source === 'sbb') return url.hostname === 'kamuilan.sbb.gov.tr';
+      return !options.priorityOnly && item.source === 'iskur' &&
+        (url.hostname === 'www.iskur.gov.tr' || url.hostname === 'iskur.gov.tr');
+    } catch {
+      return false;
+    }
+  }) ?? listedCandidates;
+  const detailSkipIds = work?.candidates ? undefined : skipIds;
   const [kkEnriched, pdfEnriched] = await Promise.all([
-    enrichKariyerBatch(candidates, options.enrichLimit, fetchFn, skipIds),
+    enrichKariyerBatch(candidates, options.enrichLimit, fetchFn, detailSkipIds),
     enrichPdfBatch(candidates, {
       pdfLimit: options.pdfLimit,
       ocrLimit: options.ocrLimit,
-      skipIds,
+      skipIds: detailSkipIds,
       fetcher: fetchFn,
       pdfExtractor: deps?.pdfExtractor,
     }),
@@ -482,11 +522,12 @@ export async function runSyncRemote(
     ...kkEnriched.positionsByAnnouncementId,
     ...pdfEnriched.positionsByAnnouncementId,
   };
-  const enrichedItems = [...kkEnriched.items, ...pdfEnriched.items].filter(
-    (item) => item.enrichmentStatus === 'enriched',
+  const enrichedItems = [kkEnriched.items, pdfEnriched.items].flatMap((items) =>
+    items.filter((item, index) => item !== candidates[index] && item.enrichmentStatus === 'enriched'),
   );
-  if (!options.dryRun && enrichedItems.length > 0) {
-    await ingest(enrichedItems, positionsByAnnouncementId, false);
+  const detailFailures = [...kkEnriched.failures, ...pdfEnriched.failures];
+  if (!options.dryRun && (enrichedItems.length > 0 || detailFailures.length > 0)) {
+    await ingest(enrichedItems, positionsByAnnouncementId, false, detailFailures);
   }
 
   const totalPositions = Object.values(positionsByAnnouncementId).reduce(

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { useTheme } from '@/components/ThemeProvider';
+import { sourceHealth } from '@/modules/announcements/source-health';
 import type { SourceCheckpoint } from '@/modules/announcements/types';
 import type { SavedSearchRecord } from '@/modules/db/types';
 
@@ -1124,7 +1125,7 @@ export default function AyarlarPage() {
                   <div className="border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-3">
                     <div className="text-slate-600 dark:text-slate-400">Durum / Hatırlatıcı</div>
                     <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                      {formatSyncStatusLabel(lastSyncRun.status)} ({lastSyncRun.remindersSent + lastSyncRun.newAlertsSent} bildirim)
+                      {formatSyncStatusLabel(lastSyncRun.status)} ({lastSyncRun.remindersSent + lastSyncRun.newAlertsSent} e-posta)
                     </div>
                   </div>
                 </div>
@@ -1136,8 +1137,13 @@ export default function AyarlarPage() {
                     Kaynak Bazlı Tazelik Kontrolleri
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs tabular-nums">
-                    {checkpoints.map((cp) => (
-                      <div
+                    {checkpoints.map((cp) => {
+                      const health = sourceHealth(cp.source, cp);
+                      const label = health.mode === 'rss' ? 'RSS yedeği' : health.mode === 'rate_limited'
+                        ? '429 beklemesi' : health.status === 'stale' ? 'Gecikmeli'
+                          : health.status === 'unverified' ? 'Doğrulanmadı' : health.status === 'error' ? 'Uyarı' : 'Güncel';
+                      return (
+                        <div
                         key={cp.source}
                         className="border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-3 flex items-center justify-between gap-3"
                       >
@@ -1151,20 +1157,21 @@ export default function AyarlarPage() {
                         </div>
                         <div className="text-right shrink-0 space-y-1">
                           <div className="font-bold text-slate-900 dark:text-slate-100">
-                            {cp.activeCount} aktif ilan
+                            {cp.activeCount} birincil kaynaklı açık ilan
                           </div>
                           <span
                             className={`inline-block px-2 py-0.5 border font-semibold ${
-                              cp.lastError
+                              health.status !== 'current'
                                 ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
                                 : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
                             }`}
                           >
-                            {cp.lastError ? 'Uyarı' : 'Güncel'}
+                            {label}
                           </span>
                         </div>
-                      </div>
-                    ))}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -1,3 +1,4 @@
+import { getIstanbulDay } from './application-status';
 import { canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
 import { readSupplementalSource, supplementalCheckDue, type RenderIlanPage } from './supplemental-sources';
 import { normalizeTrSearch, toTurkishUpper } from '@/lib/turkish';
@@ -47,7 +48,7 @@ function resolveFetcher(fetcher?: typeof fetch): typeof fetch | null {
 }
 
 function getTodayIso(referenceDate?: string): string {
-  return referenceDate ?? new Date().toISOString().slice(0, 10);
+  return referenceDate ?? getIstanbulDay();
 }
 
 function getReferenceYear(referenceDate?: string): number {
@@ -467,7 +468,6 @@ export async function fetchKariyerKapisiApi(
           lastModified: rssRes.headers.get('last-modified'),
           bodyHash,
           lastCheckedAt: nowIso,
-          lastSuccessfulFetchAt: new Date().toISOString(),
           lastChangedAt: changed
             ? nowIso
             : options?.previousCheckpoint?.lastChangedAt ?? nowIso,

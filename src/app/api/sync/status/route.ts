@@ -1,11 +1,10 @@
+import { getIstanbulDay } from '@/modules/announcements/application-status';
 import { monitoredSources, sourceHealth } from '@/modules/announcements/source-health';
 import { NextResponse } from 'next/server';
 import type { AnnouncementStatusRow } from '@/modules/db';
 import { getDb } from '@/modules/db';
 
 export const dynamic = 'force-dynamic';
-
-const istanbulDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
 
 export async function GET() {
   const db = await getDb();
@@ -25,7 +24,7 @@ export async function GET() {
     }
     if (!item.sourceListedOn || !item.firstIngestedAt) continue;
     const ingestedAt = Date.parse(item.firstIngestedAt);
-    if (!Number.isFinite(ingestedAt) || istanbulDay.format(ingestedAt) < item.sourceListedOn) continue;
+    if (!Number.isFinite(ingestedAt) || getIstanbulDay(new Date(ingestedAt)) < item.sourceListedOn) continue;
     const latest = latestBySource.get(item.source);
     if (!latest || item.sourceListedOn > latest.sourceListedOn! ||
       (item.sourceListedOn === latest.sourceListedOn && item.firstIngestedAt > latest.firstIngestedAt!)) {
@@ -38,6 +37,7 @@ export async function GET() {
     return {
       ...cp,
       latestScannedCount: cp.activeCount,
+      openPrimaryCount: liveOpenBySource[cp.source] ?? 0,
       activeCount: liveOpenBySource[cp.source] ?? 0,
       latestListingSample: latestSample ? {
         id: latestSample.id,
@@ -47,12 +47,15 @@ export async function GET() {
     };
   });
 
+  const sources = monitoredSources.map((source) => sourceHealth(source, checkpoints.find((cp) => cp.source === source)));
+
   return NextResponse.json(
     {
       lastRun: runs[0] ?? null,
       runs,
       checkpoints: alignedCheckpoints,
-      sourceHealth: monitoredSources.map((source) => sourceHealth(source, checkpoints.find((cp) => cp.source === source))),
+      sourceHealth: sources,
+      coverageStatus: sources.every(({ status }) => status === 'current') ? 'current' : 'degraded',
       liveSummary: {
         openCount,
         totalCount: allItems.length,

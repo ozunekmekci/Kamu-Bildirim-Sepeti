@@ -176,6 +176,7 @@ export async function dispatchPendingReminders(
   referenceDate = new Date(),
 ): Promise<{ processedUsers: number; sentCount: number }> {
   const usersWithPrefs = await db.listUsersWithNotificationPrefs();
+  if (emailAdapter.providerName === 'noop') return { processedUsers: usersWithPrefs.length, sentCount: 0 };
   let processedUsers = 0;
   let sentCount = 0;
 
@@ -214,7 +215,7 @@ export async function dispatchPendingReminders(
         text: `${announcement.institution} tarafından yayımlanan "${announcement.title}" ilanı için son başvuru tarihine ${daysLeft} gün kaldı. Resmî kaynak: ${announcement.sourceUrl}`,
       });
 
-      if (result.delivered || emailAdapter.providerName === 'noop') {
+      if (result.delivered) {
         await db.recordReminderLog({
           id: generateId(),
           userId: user.id,

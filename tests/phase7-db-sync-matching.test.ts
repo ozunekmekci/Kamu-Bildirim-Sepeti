@@ -904,7 +904,7 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
     expect(await db.getAnnouncementById('valid-iskur-memur')).not.toBeNull();
   });
 
-  it('trips detail enrichment circuit-breaker after first failed detail fetch in syncOfficialSourcesV2', async () => {
+  it('continues after a first detail failure and skips cooled down records across runs', async () => {
     const searchIlan = Array.from({ length: 4 }, (_, idx) => ({
       guid: `cb-guid-${idx + 1}`,
       kurumAdi: 'T.C. Test Bakanlığı',
@@ -914,8 +914,8 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
       bitTarih: '2026-12-30T00:00:00',
     }));
 
-    let detailAttempts = 0;
-    const mockFetch: typeof fetch = async (input) => {
+    const detailAttempts: string[] = [];
+    const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/api/ilan/GetIseAlimPage')) {
         return new Response(JSON.stringify({ searchIlan }), {
@@ -927,10 +927,14 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
         url.includes('/api/ilan/GetIlanPreviewPublic') ||
         url.includes('/api/altilan/GetAltIlanInfoByIlanIdPublic')
       ) {
+        const guid = JSON.parse(String(init?.body ?? '{}')).ilanGuid;
         if (url.includes('GetIlanPreviewPublic')) {
-          detailAttempts += 1;
+          detailAttempts.push(guid);
+          return guid === 'cb-guid-4'
+            ? new Response('Unavailable', { status: 503 })
+            : Response.json({ ilanMetni: 'Lisans mezunu olmak ve KPSS P3 en az 70 puan almak.' });
         }
-        return new Response('Forbidden', { status: 403 });
+        return Response.json([]);
       }
       return new Response('<html><body></body></html>', { status: 200 });
     };
@@ -942,8 +946,10 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
     });
 
     expect(res.dedupedCount).toBe(4);
-    expect(res.enrichedCount).toBe(0);
-    expect(detailAttempts).toBe(1);
+    expect(res.enrichedCount).toBe(3);
+    expect(detailAttempts).toEqual(['cb-guid-4', 'cb-guid-3', 'cb-guid-2', 'cb-guid-1']);
+    await syncOfficialSourcesV2(db, { fetcher: mockFetch, referenceDate: '2026-11-26' });
+    expect(detailAttempts).toHaveLength(4);
   });
 
   it('enforces CRON_SECRET auth and persists batch items, positions, checkpoints, and syncRun on POST /api/cron/ingest', async () => {

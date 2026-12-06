@@ -236,7 +236,7 @@ describe('sync-remote incremental PDF & OCR enrichment', () => {
       if (url.includes('resmigazete.gov.tr')) {
         return new Response('<html><body></body></html>', { status: 200 });
       }
-      if (url === 'https://target.workers.dev/api/cron/ingest' && method === 'GET') {
+      if (url === 'https://target.workers.dev/api/cron/ingest?details=1' && method === 'GET') {
         expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer cron-secret-xyz');
         return new Response(
           JSON.stringify({ enrichedIds: [alreadyDoneItem.id], total: 1 }),

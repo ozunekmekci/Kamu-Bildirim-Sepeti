@@ -229,47 +229,34 @@ export async function syncOfficialSourcesV2(
   let enrichedCount = 0;
   const errors = [...fetchResult.errors];
   if (maxEnrichPerRun > 0 && !skipSources.has('kariyer_kapisi')) {
-    const liveList = await db.listAnnouncements({
-      source: 'kariyer_kapisi',
-      status: 'hepsi',
-      includePositions: false,
-      excludeDemo: true,
-    });
-    const pendingCandidates = liveList
-      .filter((item) => item.enrichmentStatus === 'pending' && Boolean(extractKariyerGuid(item)))
-      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
-      .slice(0, maxEnrichPerRun);
-
-    for (let idx = 0; idx < pendingCandidates.length; idx += 1) {
-      const candidate = pendingCandidates[idx];
+    const startedAt = new Date().toISOString();
+    const pending = await db.listDetailCandidates('kariyer_kapisi', startedAt, maxEnrichPerRun);
+    for (const candidate of pending) {
       const guid = extractKariyerGuid(candidate);
-      if (!guid) continue;
+      if (!guid) {
+        await db.markDetailFailure([candidate.id], startedAt, 'unverified');
+        continue;
+      }
+      let enriched: Announcement;
       try {
-        const enriched = await enrichKariyerKapisiDetail(guid, candidate, options.fetcher, {
-          timeoutMs,
-        });
-        if (enriched.enrichmentStatus !== 'enriched') {
-          if (idx === 0) {
-            break;
-          }
-          continue;
-        }
-        const positions = enriched.positions ?? [];
-        await db.upsertAnnouncements([{ ...enriched, positions, isDemo: false }], {
-          persistPositions: true,
-        });
-        enrichedCount += 1;
+        enriched = await enrichKariyerKapisiDetail(guid, candidate, options.fetcher, { timeoutMs });
       } catch (err) {
+        await db.markDetailFailure([candidate.id], startedAt, 'unavailable');
         errors.push({
-          source: 'kariyer_kapisi',
-          sourceName: candidate.sourceName,
-          url: candidate.sourceUrl,
+          source: 'kariyer_kapisi', sourceName: candidate.sourceName, url: candidate.sourceUrl,
           message: err instanceof Error ? err.message : 'Detay zenginleştirme hatası.',
         });
-        if (idx === 0) {
-          break;
-        }
+        continue;
       }
+      if (enriched.enrichmentStatus !== 'enriched') {
+        await db.markDetailFailure([candidate.id], startedAt, 'unavailable');
+        continue;
+      }
+      const positions = enriched.positions ?? [];
+      await db.upsertAnnouncements([{ ...enriched, positions, isDemo: false }], { persistPositions: true });
+      await recordOfficialFollowups(db, [enriched]);
+      await db.markDetailsReviewed([candidate.id], startedAt);
+      enrichedCount += 1;
     }
   }
 
