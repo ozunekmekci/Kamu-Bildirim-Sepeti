@@ -1,8 +1,16 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
-**Son Güncelleme:** 2026-12-06
+**Son Güncelleme:** 2026-12-07
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
+
+## Kapsama, Performans, Güvenlik ve iOS v0.6.0 (Tamamlandı)
+
+- **PDF Eşleştirme Kapsaması (`requirements-review.ts`, `pdf-criteria.ts`):** Standart 657 DMK ve başvuru belgesi kalıplarını (`ikametgâh belgesi`, `SGK hizmet dökümü`, `deneyim şartı aranmaz`, `görevini devamlı yapmasına engel... sağlık kurulu`) ayıklayıp gerçek özel şartları koruyan filtre, kapsanan unvan temizleyici ve 25 satıra kadar çok kadrolu PDF satır tarayıcısı eklendi; `sync:remote --dry-run --priority-only --pdf-limit=8 --ocr-limit=2` provasında 8 PDF'ten 6'sı `requirementsReviewed: true` oldu (`447` kadro, `0` hata).
+- **Performans, Barrel Temizliği ve D1 Bakımı (`api/announcements`, `api/sync/status`, `app/page.tsx`, `tracking/*`, `d1-adapter.ts`, `memory-adapter.ts`):** Kalan 3 `@/modules/announcements` / `service` içe aktarımı `filters.ts` üzerine alındı; liste/SSR yanıtlarından `extractedTextExcerpt` ve `evidence` kırpılarak canlı `/api/announcements?status=acik` boyutu `51.561 B`'dan `29.049 B`'a indi; anonim Edge `Cache-Control` (`s-maxage=60`/`30`), `status = 'acik'` D1 SQL itmesi ve 30 günlük `sync_runs` temizliği eklendi.
+- **Auth Hız Sınırı ve Ek Kaynak İstikrarı (`rate-limit.ts`, `api/auth/{login,register,forgot-password}`, `connectors.ts`, `sync-remote.ts`):** Giriş (`15`), kayıt (`10`) ve parola sıfırlama (`6` istek / 15 dk) için IP tabanlı HTTP 429 + `Retry-After` koruması; `yerel_yonetimler` için `>= 8 sn` zaman aşımı + tek yeniden deneme ve `--include-supplemental` bayrağı eklendi.
+- **iOS `v0.6.0 (8)` (`ios/KamuBildirimSepeti/*`):** `DeadlineNotifications` (`UNUserNotificationCenter` ile 3g/1g/son gün yerel son başvuru uyarıları), `LocalCache` anlık açılış önbelleği, tam profil alanları (bölüm, askerlik, ehliyet, sertifika/YDS, nitelik kodları), şifre sıfırlama/e-posta onayı ve kayıtlı arama alarmları eklendi.
+- **Doğrulama:** `45/45` Vitest dosyası (`458/458` test), `lint`, `tsc --noEmit`, `npm run build`, `build:worker`, `wrangler deploy --dry-run` (`9587.84 KiB` / gzip `2230.65 KiB`), `browser-audit.mjs` (`[AUDIT PASSED]`), canlı Worker `0a6d72b6-e853-4b27-ac87-00dcf6684659` (`11 ms` startup) ve yerel `kbs-priority-source.service` (`138` güncelleme, `0` hata) doğrulandı.
 
 ## Güvenilirlik Düzeltmeleri
 

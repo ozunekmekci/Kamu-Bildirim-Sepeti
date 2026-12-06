@@ -1,44 +1,45 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-06 23:21 +03:00
-- **Status:** READY (güvenilirlik paketi canlıda, fiziksel cihaz ve bağımsız kaynak çekimi açık)
-- **Branch / HEAD:** Uygulama revizyonu `0ac6a8b`. Bu devir kaydı ayrı bir belge commit'idir.
-- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `42243a8b-de3a-4adf-8c98-8bc913984d25`, Cron `*/5 * * * *`.
+- **Updated:** 2026-12-07 01:30 +03:00
+- **Status:** READY (Kapsama, Performans, Güvenlik paketi ve Worker `0a6d72b6` canlıda; iOS `v0.6.0 (8)` CI'da doğrulanıyor)
+- **Branch / HEAD:** `main` @ `5c100d8` (4 paralel geliştirme dalı birleştirildi; bu belge güncellemesi ayrı commit).
+- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `0a6d72b6-e853-4b27-ac87-00dcf6684659`, Cron `*/5 * * * *`.
 - **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0009`.
-- **Verified Commands:** 445/445 Vitest, lint, TypeScript, Next.js/Worker derlemeleri, Chromium, Wrangler dry-run ve yerel workerd D1 hata/yazı/yeniden deneme provası geçti.
+- **Verified Commands:**
+  - `npx vitest run --no-file-parallelism`: 45/45 dosya, 458/458 test geçti (`EXIT=0`)
+  - `npm run lint`, `npx tsc --noEmit`, `npm run build` (54 rota), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, `npx wrangler deploy --dry-run` (`9587.84 KiB` / gzip `2230.65 KiB`): `EXIT=0`
+  - `node scripts/browser-audit.mjs`: `[AUDIT PASSED]` (13 rota + detay, 20 matris, 5 R-35 etkileşimi)
+  - `npm run sync:remote -- --dry-run --priority-only --pdf-limit=8 --ocr-limit=2`: `pdfEnrichedCount=8`, `positionsCount=447`, `reviewedCount=6`, `errorsCount=0`
+  - Canlı Worker (`0a6d72b6`): `/api/health` 200 (`mode: "d1"`, `316` kayıt), `/api/announcements?status=acik` 200 (`29.049 B`, `withExcerpt: 0`, `s-maxage=60`), `/api/sync/status` 200 (`s-maxage=30`), `/` 200 (`173.467 B`)
+  - Yerel öncelikli çalıştırıcı (`kbs-priority-source.service` @ `5c100d8`): 0 hata (`updated: 138`, `2.6s`)
 
 ## Current Goal
 
-Kalıcı yazı, kaynak kapsaması, kadro doğrulaması ve gerçek cihaz teslimini güvenilir hâle getirmek. [Güvenilirlik planı](docs/RELIABILITY_PLAN.md#uygulama-sırası-ve-kabul-ölçütleri) · [Aday takibi ve mobil yayın](docs/ROADMAP.md#aday-takibi-ve-android-uygulama-planı)
+Kadro kapsaması, düşük gecikmeli API/önbellek, kimlik doğrulama koruması ve iOS `v0.6.0 (8)` yerel hatırlatıcı/tam profil/çevrimdışı önbellek paketini fiziksel cihazda doğrulamak ve Faz 9 Sprint 2 ile Faz 10'u tamamlamak.
 
 ## Completed Since Last Handoff
 
-- D1 hata davranışı, tam çekim ölçümü, detay yeniden denemesi, İstanbul gün sınırı, demo e-posta ve SBB bağlantı birikimi düzeltildi. `0009_detail_retry.sql` yerel workerd ve üretim D1 üzerinde doğrulandı. Yeni öncelikli çalıştırıcı 23.17 TSİ'de 138 kayıt güncelledi. Canlı testte D1 sağlıklı, İlan.gov.tr 429 ve gecikme ayrı göründü, örnek SBB bağlantı sayısı 435'ten 1'e indi. Canlı geçici hesapla profil, kayıt, başvuru durumu, belge ve hesap silme doğrulandı. 23.20 TSİ otomatik tur 35 kayıt aktardı, İlan.gov.tr gecikmesi nedeniyle kısmi olarak raporlandı. [Uygulama ve saha kaydı](docs/RELIABILITY_PLAN.md#uygulama-kaydı-ve-saha-başlangıcı)
+- **PDF Eşleştirme Kapsaması (`requirements-review.ts`, `pdf-criteria.ts`, `tests/pdf-criteria-and-matching.test.ts`):** Standart 657 DMK / başvuru belgesi kalıplarını (`ikametgâh belgesi`, `SGK hizmet dökümü`, `deneyim şartı aranmaz`, `görevini devamlı yapmasına engel... sağlık kurulu`) ayıklayıp gerçek engelleri koruyan `hasReviewOnlyConditions`, kapsanan unvan ayıklamalı `findDistinctPositionTitles` ve çok kadrolu PDF satır tarayıcısı (en fazla 25 kadro, kadro bazlı `requirementsReviewed`) eklendi.
+- **Performans, Barrel Temizliği ve D1 Bakımı (`api/announcements/route.ts`, `api/sync/status/route.ts`, `app/page.tsx`, `tracking/*`, `app/kayitli/page.tsx`, `d1-adapter.ts`, `memory-adapter.ts`):** Kalan `@/modules/announcements` ve `service` içe aktarımları `filters.ts` üzerine alındı; liste/SSR yanıtlarından `extractedTextExcerpt`/`evidence` kaldırıldı (`?q=` araması korunarak `51.5 KB` -> `29.0 KB`); anonim Edge `Cache-Control` (`s-maxage=60`/`30`), D1 `status = 'acik'` SQL itmesi ve 30 günlük `sync_runs` temizliği eklendi.
+- **Auth Hız Sınırı ve Ek Kaynak İstikrarı (`src/modules/identity/rate-limit.ts`, `api/auth/{login,register,forgot-password}`, `connectors.ts`, `sync-remote.ts`):** İzolat içi IP sabit pencere hız sınırı (`15`/`10`/`6` istek / 15 dk, HTTP 429 + `Retry-After`) eklendi; `yerel_yonetimler` için `>= 8sn` zaman aşımı + tek yeniden deneme + `Accept-Language` ve `--include-supplemental` bayrağı eklendi.
+- **iOS `v0.6.0 (8)` (`ios/KamuBildirimSepeti/*`, `ios/project.yml`, `ios/RELEASE_NOTES.txt`):** `DeadlineNotifications` (ücretsiz `UNUserNotificationCenter`, 3g/1g/son gün yerel hatırlatma), `LocalCache` (anlık açılış önbelleği), tam aday profili (`departmentId`, askerlik, ehliyet, sertifika/YDS, nitelik kodu), şifre sıfırlama + e-posta onayı ve kayıtlı arama alarmları eklendi.
 
-- Canlı durum ve yerel hata provalarıyla yedi bulgu kaydedildi. D1 geçici bellek riski kod ve mevcut testle, RSS saati bellek ve migrasyonlu SQLite provasıyla, detay kuyruğu ve İstanbul gece yarısı yerel provalarla doğrulandı. İlan.gov.tr genel tur başarılıyken yaklaşık 17 saattir güncellenmemişti. Bu inceleme uygulama veya üretim verisinde değişiklik yapmadı. [Bulgular ve kabul ölçütleri](docs/RELIABILITY_PLAN.md)
-- Web ve iOS'ta doğrulanmış ilan değişiklikleri, iptal, düzeltme ve ilişkilendirilebilen sonraki duyurular; belge hazırlığı ve kadro şartı kanıtı eklendi. D1 `0008` kalıcı olayları, belge işaretlerini ve iki ek Premium profili tutuyor.
-- Eşzamanlı bildirim denemeleri tek teslim kaydıyla doğrulandı. Yerel D1 provasında tekrarlı tarih değişikliği ve iptal, canlı D1 provasında hesap izolasyonu ve Premium aday eşleşmesi geçti. Canlı geçici hesaplar silindi.
-- Kaynak durumu altı kaynak için son başarılı çekim ve aktarım yaşını raporluyor. İlan.gov.tr HTTP 429 sonrasında 60 dakika bekliyor. Öncelikli yerel çalıştırıcı `3b67375` ile 21.37 TSİ'de 138 kaydı güncelledi. 21.40 TSİ Cloudflare Cron 36 kayıtla başarılı oldu. İlan.gov.tr son başarılı çekimi eski olduğu için panelde gecikmeli kaldı.
-- [SideStore iOS 0.5.0 (7)](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47554865260) yayında. İndirilen IPA, SideStore kaydıyla paket kimliği, sürüm, boyut ve SHA-256 açısından eşleşti. SHA-256 `7e9dbac62c66e4fa5dac9d82e4fb16067e5138737180546534778e1e7213064f`.
-- [Android TWA](android/README.md) API 36 için test APK ve imzasız yayın AAB'si üretti. APK imzası ve emülatöre kurulumu geçti. Emülatörde sistem arayüzü zaman aşımına uğradığı için tam açılış doğrulaması açık.
+## Decisions & Constraints (Do Not Re-litigate)
 
-## Decisions & Constraints
-
-- Faz 9 Sprint 2 ve hesap/profil işleri Faz 10'dan önce, canlı ödeme ve e-posta Faz 8'e kadar demo.
-- Workflow dosyaları değişirse GitHub'a SSH üzerinden gönder. Marka ve resmî metin kuralları `AGENTS.md` içinde. Gizli değerleri Git'e alma.
+- Önce Faz 9 Sprint 2, sonra Faz 10, en son Faz 8. Ödeme ve e-posta Faz 8'e kadar demo.
+- Workflow dosyalarına dokunan push'lar SSH üzerinden yapılır. Marka ve `AGENTS.md` kuralları geçerlidir.
 
 ## Known Risks / Open Blockers
 
-- SBB ve Kariyer Kapısı tam aktarımında yerel çalıştırıcı açık bilgisayara bağlı. [Bağımsız GitHub çalıştırması](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47547798968) SBB HTTP 403 ve Kariyer Kapısı RSS'e dönüş gösterdi.
-- Google Play yükleme imzası ve Play App Signing sertifikasının SHA-256 parmak izi bekleniyor. `ANDROID_PLAY_CERT_SHA256` gelene kadar Android alan adı eşleştirmesi yayınlanmaz.
-- Fiziksel iPhone, Android ve arka plan Web Push teslimi manuel olarak doğrulanacak. SideStore ücretsiz Apple hesabıyla yedi günde bir yenilenir.
+- SBB ve Kariyer Kapısı tam aktarımında yerel çalıştırıcı açık Linux makineye bağlı (GitHub Actions SBB 403 / KK RSS).
+- Google Play `ANDROID_PLAY_CERT_SHA256` parmak izi bekleniyor; fiziksel iPhone (`v0.6.0`) ve Android/Web Push teslimi manuel doğrulama bekliyor.
 
 ## Next Atomic Steps
 
-1. SideStore 0.5.0 (7) ile iPhone'da kayıt, belge ve takvim düzenleme akışını doğrula. Kurulu web uygulamasında tek Web Push teslimini ve ilana dönüşü dene.
-2. Resmî erişim koşullarına uyan bağımsız çalıştırıcı sağlandığında yedi günlük kapsama ölçümünü başlat. Karayolları çok kadrolu PDF örneğini saha setine al.
-3. Play App Signing sağlandığında Android eşleştirmesini ve Play kurulumunu doğrula.
+1. GitHub Actions `build-ios.yml` ile `v0.6.0 (8)` SideStore yayınının yeşil olduğunu doğrula ve fiziksel iPhone'da yerel hatırlatıcılar, tam profil ve şifre/e-posta akışını dene.
+2. Sürekli açık TR IP'li bağımsız çalıştırıcı sağlandığında 7 günlük kapsama ölçümünü başlat; yeni SBB/İŞKUR ilanlarında kadro bazlı `requirementsReviewed` oranını izle.
+3. Play App Signing sağlandığında `ANDROID_PLAY_CERT_SHA256` ile Android TWA doğrulamasını tamamla.
 
 ## Copy-Paste Resume Prompt
 
-> HANDOFF.md, AGENTS.md ve docs/RELIABILITY_PLAN.md dosyalarını oku. Dalı ve son commit'i doğrula, ardından fiziksel iPhone kabul akışından devam et.
+> Read `AGENTS.md`, `HANDOFF.md`, `docs/PROGRESS.md`, and `docs/ROADMAP.md`. Confirm `git status --short && git log -n 3 --oneline` and execute Next Atomic Step #1.

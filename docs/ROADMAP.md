@@ -16,7 +16,7 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 - [x] Web Push hedefi başına kalıcı teslim kaydı, geçici hata sonrası yeniden deneme ve yinelenen çalışmalarda tek gönderim
 - [ ] Adayın il, unvan ve kadro uygunluğuna göre kişiye özel Web Push teslimini gerçek cihazda doğrula. Tamamlanmış başvuruların son tarih hatırlatmalarını ve yerel iOS bildirim kanalını ayrıca doğrula.
 - [ ] Kesintisiz kaynak erişimi olan sürekli çalışır sunucu ve uzun dönem kapsama ölçümü
-- [ ] Çok kadrolu PDF tabloları, doğrulanamayan özel şartlar ve güvenilir kaynaklar arası iptal bağlantıları
+- [x] Çok kadrolu PDF tabloları (satır tarama + 657 DMK standart kalıp ayıklama); doğrulanamayan özel şartlar ve güvenilir kaynaklar arası iptal bağlantıları izlenmeye devam ediyor
 
 ## Aday Takibi ve Android Uygulama Planı
 
@@ -41,8 +41,8 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 
 ## Planlanan Hesap ve Profil Özellikleri
 
-- [ ] **Şifre sıfırlama (Web + iOS):** Giriş ekranından tek dokunuşla parola sıfırlama talebi ve kod/bağlantı ile yeni parola belirleme akışı (mevcut `/api/auth/forgot-password` ve `/api/auth/reset-password` uçlarının iOS arayüzü ve canlı e-posta gönderimi ile tamamlanması).
-- [ ] **E-posta onayı (Web + iOS):** Kayıt sonrası ve Ayarlar üzerinden doğrulama kodu/bağlantısı gönderme, doğrulama durum rozeti ve tekrar gönderme akışı (mevcut `/api/auth/verify-email` ve `/api/auth/resend-verification` uçlarının iOS arayüzü ve canlı e-posta gönderimi ile tamamlanması).
+- [ ] **Şifre sıfırlama (Web + iOS):** Giriş ekranından tek dokunuşla parola sıfırlama talebi ve kod/bağlantı ile yeni parola belirleme akışı (Web + iOS `v0.6.0` arayüzü tamamlandı; canlı e-posta gönderimi Faz 8'de)
+- [ ] **E-posta onayı (Web + iOS):** Kayıt sonrası ve Ayarlar üzerinden doğrulama kodu/bağlantısı gönderme, doğrulama durum rozeti ve tekrar gönderme akışı (Web + iOS `v0.6.0` arayüzü tamamlandı; canlı e-posta gönderimi Faz 8'de)
 - [x] **Premium'a özel 2. ve 3. profil + profil adlandırması (Web + iOS + D1):** Premium hesapların en fazla 3 aday profili oluşturabilmesi, karışıklığı önlemek için her profile özel ad verilebilmesi (ör. "Kendi Profilim - P3", "Eşimin Profili - P93") ve profil bazlı uygun ilan eşleşmesi ile bildirim takibi.
 
 ## Faz 1: Çekirdek SaaS MVP (Mevcut Hedef)
