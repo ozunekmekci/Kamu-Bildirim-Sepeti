@@ -218,16 +218,29 @@ export async function GET(request: Request) {
     allItems.sort((a, b) => Number(b.status === 'acik') - Number(a.status === 'acik'));
   }
   const visible = limit !== null ? allItems.slice(0, limit) : allItems;
-  const items = visible.map(({ positions, ...rest }) => ({
-    ...rest,
-    positionsCount: rest.positionsCount ?? positions?.length ?? 0,
-  }));
+  const items = visible.map(({ positions, criteria, ...rest }) => {
+    const trimmedCriteria = { ...criteria };
+    delete trimmedCriteria.extractedTextExcerpt;
+    delete trimmedCriteria.evidence;
+    return {
+      ...rest,
+      criteria: trimmedCriteria,
+      positionsCount: rest.positionsCount ?? positions?.length ?? 0,
+    };
+  });
 
   const lastCheckedAt =
     alignedCheckpoints
       .map((cp) => cp.lastCheckedAt)
       .filter(Boolean)
       .sort((a, b) => b.localeCompare(a))[0] ?? null;
+
+  const headers: Record<string, string> = user
+    ? { 'Cache-Control': 'private, no-store' }
+    : {
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
+        Vary: 'Cookie',
+      };
 
   return NextResponse.json(
     {
@@ -246,6 +259,6 @@ export async function GET(request: Request) {
         checkpoints: alignedCheckpoints,
       },
     },
-    { status: 200 },
+    { status: 200, headers },
   );
 }

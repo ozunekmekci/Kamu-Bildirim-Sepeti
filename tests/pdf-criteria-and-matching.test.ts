@@ -4,6 +4,11 @@ import {
   enrichAnnouncementFromPdfText,
   extractCriteriaFromText,
 } from '@/modules/announcements';
+import { findDistinctPositionTitles } from '@/modules/announcements/pdf-criteria';
+import {
+  canVerifyRequirements,
+  hasReviewOnlyConditions,
+} from '@/modules/announcements/requirements-review';
 import { D1Adapter, MemoryDbAdapter } from '@/modules/db';
 import type { D1DatabaseLike, D1PreparedStatementLike } from '@/modules/db/d1-adapter';
 import { evaluateAnnouncementMatch, type MatchingProfileInput } from '@/modules/matching';
@@ -496,5 +501,300 @@ describe('DB adapter round-trip for extended criteria and saved search filters',
       driverLicense: 'C',
       department: 'Spor Yöneticiliği',
     });
+  });
+});
+
+describe('requirements review boilerplate vs real blockers', () => {
+  it('ignores 657 DMK, application-document, and negated boilerplate while blocking real special conditions', () => {
+    const boilerplateText = `
+      657 sayılı Devlet Memurları Kanununun 48 inci maddesi ve 53 üncü maddesi gereğince
+      engelli personel çalıştırılması hükümleri saklı kalmak kaydıyla, görevini devamlı
+      yapmasına engel olabilecek akıl hastalığı bulunmamak ve sağlık kurulu raporu ile engeli olmamak.
+      Atamaya hak kazanan adaylardan tam teşekküllü devlet hastanesinden sağlık kurulu raporu istenecektir.
+      Başvuruda ikametgâh belgesi, ikametgah ilmuhaberi ve SGK tescil ve hizmet dökümü sunulacaktır.
+      Adaylarda tecrübe şartı aranmaz, deneyim aranmamaktadır, yabancı dil şartı aranmayacaktır,
+      ikamet şartı aranmaksızın deneyimsiz ve tecrübesiz adaylar başvurabilir.
+    `;
+    expect(hasReviewOnlyConditions(boilerplateText)).toBe(false);
+
+    const baseCriteria = extractCriteriaFromText(
+      'Lisans mezunu, KPSS P3 puan türünden en az 70 puan almış olmak.',
+      'ANKARA',
+    );
+    expect(
+      canVerifyRequirements(
+        baseCriteria,
+        `Lisans mezunu, KPSS P3 puan türünden en az 70 puan.\n${boilerplateText}`,
+      ),
+    ).toBe(true);
+
+    const realBlockers = [
+      'Adayların en az 2 yıl mesleki tecrübe sahibi olması gerekir.',
+      'En az 3 yıl iş deneyimi şarttır.',
+      'Başvuru yapacak adayların Konya ilinde ikamet şartı bulunmaktadır.',
+      'Engelli adaylar ve eski hükümlü statüsündekiler başvurabilir.',
+      'Erkeklerde en az 167 cm boyunda olmak ve kilo şartını taşımak.',
+      'Vardiyalı ve silahlı özel güvenlik kimlik kartı sahibi olmak.',
+      'Yabancı dil puanı en az 70 veya ALES ve YÖKDİL puanı aranır.',
+      'Akademik kadro için tezli yüksek lisans şartı aranmaktadır.',
+      'Başvuru esnasında tam teşekküllü hastaneden alınacak sağlık kurulu raporu ibrazı zorunludur.',
+    ];
+    for (const blocker of realBlockers) {
+      expect(hasReviewOnlyConditions(blocker)).toBe(true);
+    }
+
+    // Conservative guard remains intact for gender-restricted or missing-KPSS criteria
+    expect(
+      canVerifyRequirements(
+        { ...baseCriteria, gender: 'erkek' },
+        'Lisans mezunu, KPSS P3 en az 70 puan.',
+      ),
+    ).toBe(false);
+    expect(
+      canVerifyRequirements(
+        { ...baseCriteria, minKpssScore: null },
+        'Lisans mezunu, KPSS P3 puanı aranır.',
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('subsumed position titles, generic headlines, and multi-position PDF table matching', () => {
+  it('filters subsumed generic titles and verifies single-position PDFs with generic headlines', () => {
+    expect(
+      findDistinctPositionTitles('İnşaat Mühendisi alımı için Mühendis kadrosuna başvuru.'),
+    ).toEqual(['İnşaat Mühendisi']);
+
+    const genericHeadlineBase: Announcement = {
+      ...makeBaseBozkoyAnnouncement(),
+      id: 'sbb-generic-insaat-1',
+      externalId: 'SBB-GENERIC-1',
+      source: 'sbb',
+      sourceName: 'SBB Kamu İlan',
+      sourceUrl: 'https://kamuilan.sbb.gov.tr/ilan.pdf',
+      institution: 'Konya Büyükşehir Belediye Başkanlığı',
+      title: 'Sözleşmeli Personel Alım İlanı',
+      city: 'TÜRKİYE GENELİ',
+    };
+
+    const pdfText = `
+      T.C. KONYA BÜYÜKŞEHİR BELEDİYE BAŞKANLIĞI
+      MEMUR ALIM İLANI\f
+      Unvan: İnşaat Mühendisi | Adedi: 2
+      Öğrenim: Lisans düzeyinde İnşaat Mühendisliği programından mezun olmak.
+      KPSS P3 puan türünden en az 70 puan almış olmak.
+      657 sayılı Kanunun 48. maddesi uyarınca görevini devamlı yapmasına engel olabilecek akıl hastalığı bulunmamak.
+      Atamaya hak kazanan adaylardan sağlık kurulu raporu, ikametgah belgesi ve SGK hizmet dökümü istenecektir.
+      Tecrübe şartı aranmaz.
+    `;
+
+    const enriched = enrichAnnouncementFromPdfText(genericHeadlineBase, pdfText);
+    expect(enriched.city).toBe('KONYA');
+    expect(enriched.criteria.requirementsReviewed).toBe(true);
+    expect(enriched.criteria.extractedTextExcerpt).toBeTruthy();
+    expect((enriched.criteria.extractedTextExcerpt ?? '').length).toBeLessThanOrEqual(1600);
+    expect(enriched.criteria.extractedTextExcerpt?.includes('\u2014')).toBe(false);
+    expect(enriched.criteria.evidence?.length).toBeGreaterThan(0);
+    expect(enriched.positions).toHaveLength(1);
+    expect(enriched.positions?.[0].title).toBe('İnşaat Mühendisi');
+
+    const matchRes = evaluateAnnouncementMatch(
+      {
+        educationLevel: 'lisans',
+        departmentId: 'insaat-muhendisligi',
+        kpssScoreType: 'P3',
+        kpssScore: 76,
+        residenceCity: 'Ankara',
+        militaryStatus: 'yapildi',
+        driverLicenses: [],
+        certificates: [],
+        qualificationCodes: [],
+        age: 27,
+      },
+      enriched,
+      true,
+    );
+    expect(matchRes.eligible).toBe(true);
+    expect(matchRes.matchedPositionCount).toBe(1);
+  });
+
+  it('parses multi-position PDF tables, inherits unambiguous globals, and isolates row-level blockers', () => {
+    const multiBase: Announcement = {
+      ...makeBaseBozkoyAnnouncement(),
+      id: 'sbb-multi-table-1',
+      externalId: 'SBB-MULTI-1',
+      source: 'sbb',
+      sourceName: 'SBB Kamu İlan',
+      sourceUrl: 'https://kamuilan.sbb.gov.tr/multi-ilan.pdf',
+      institution: 'Eskişehir Büyükşehir Belediye Başkanlığı',
+      title: 'Sözleşmeli Personel Alım İlanı',
+      city: 'TÜRKİYE GENELİ',
+    };
+
+    const multiTablePdf = `
+      T.C. ESKİŞEHİR BÜYÜKŞEHİR BELEDİYE BAŞKANLIĞI
+      SÖZLEŞMELİ PERSONEL ALIM İLANI
+
+      KADRO TABLOSU:
+      1 | İnşaat Mühendisi | Lisans | KPSS P3 | 2 Adet
+      2 | Tekniker | Önlisans | KPSS P93 | En az 65 puan | 3 Adet
+      3 | Koruma ve Güvenlik Görevlisi | Ortaöğretim | KPSS P94 | En az 60 puan | Özel güvenlik kimlik kartı | 1 Adet
+
+      GENEL ŞARTLAR:
+      - KPSS puan türünden en az 70 puan almış olmak (aksi belirtilmedikçe).
+      - 35 yaşını doldurmamış olmak ve askerlikle ilişiği bulunmamak.
+      - 657 sayılı Kanunun 48 inci maddesi gereği görevini devamlı yapmasına engel olabilecek akıl hastalığı bulunmamak.
+      - Atamaya hak kazananlardan sağlık kurulu raporu, ikametgah belgesi ve SGK tescil ve hizmet dökümü istenir.
+      - Deneyim şartı aranmamaktadır.
+    `;
+
+    const enriched = enrichAnnouncementFromPdfText(multiBase, multiTablePdf);
+    expect(enriched.city).toBe('ESKİŞEHİR');
+    expect(enriched.quota).toBe(6);
+    expect(enriched.criteria.requirementsReviewed).toBe(true);
+    expect(enriched.positions).toHaveLength(3);
+
+    const [p1, p2, p3] = enriched.positions!;
+    expect(p1).toMatchObject({
+      title: 'İnşaat Mühendisi',
+      educationLevel: 'lisans',
+      kpssScoreType: 'P3',
+      minKpssScore: 70,
+      maxAge: 35,
+      militaryRequired: true,
+      quota: 2,
+    });
+    expect(p1.criteria?.requirementsReviewed).toBe(true);
+
+    expect(p2).toMatchObject({
+      title: 'Tekniker',
+      educationLevel: 'onlisans',
+      kpssScoreType: 'P93',
+      minKpssScore: 65,
+      maxAge: 35,
+      militaryRequired: true,
+      quota: 3,
+    });
+    expect(p2.criteria?.requirementsReviewed).toBe(true);
+
+    expect(p3.title).toBe('Koruma ve Güvenlik Görevlisi');
+    expect(p3.criteria?.requirementsReviewed).toBe(false);
+
+    const civilMatch = evaluateAnnouncementMatch(
+      {
+        educationLevel: 'lisans',
+        departmentId: 'insaat-muhendisligi',
+        kpssScoreType: 'P3',
+        kpssScore: 74,
+        residenceCity: 'İzmir',
+        militaryStatus: 'yapildi',
+        driverLicenses: [],
+        certificates: [],
+        qualificationCodes: [],
+        age: 29,
+      },
+      enriched,
+      true,
+    );
+    expect(civilMatch.eligible).toBe(true);
+    expect(civilMatch.matchedPositionCount).toBe(1);
+    expect(civilMatch.matchedReasons).toContain('Kadro: İnşaat Mühendisi');
+
+    const guardOnlyMatch = evaluateAnnouncementMatch(
+      {
+        educationLevel: 'ortaogretim',
+        departmentId: null,
+        kpssScoreType: 'P94',
+        kpssScore: 75,
+        residenceCity: 'Eskişehir',
+        militaryStatus: 'yapildi',
+        driverLicenses: [],
+        certificates: [],
+        qualificationCodes: [],
+        age: 25,
+      },
+      enriched,
+      true,
+    );
+    expect(guardOnlyMatch.eligible).toBe(false);
+
+    // General header blocker disables announcement-level requirementsReviewed
+    const blockedMulti = enrichAnnouncementFromPdfText(
+      multiBase,
+      `${multiTablePdf}\n- Tüm adaylar için en az 3 yıl tecrübe şartı aranır.`,
+    );
+    expect(blockedMulti.criteria.requirementsReviewed).toBe(false);
+    expect(
+      evaluateAnnouncementMatch(
+        {
+          educationLevel: 'lisans',
+          departmentId: 'insaat-muhendisligi',
+          kpssScoreType: 'P3',
+          kpssScore: 80,
+          residenceCity: 'Eskişehir',
+          militaryStatus: 'yapildi',
+          driverLicenses: [],
+          certificates: [],
+          qualificationCodes: [],
+          age: 29,
+        },
+        blockedMulti,
+        true,
+      ).eligible,
+    ).toBe(false);
+  });
+
+  it('deduplicates repeated rows, caps at 25 positions, and skips ambiguous global KPSS scores', () => {
+    const base = {
+      ...makeBaseBozkoyAnnouncement(),
+      id: 'sbb-cap-test',
+      title: 'Personel Alım İlanı',
+    };
+    const manyRows = Array.from({ length: 30 }, (_, idx) => {
+      const titles = [
+        'İnşaat Mühendisi',
+        'Bilgisayar Mühendisi',
+        'Makine Mühendisi',
+        'Harita Mühendisi',
+        'Çevre Mühendisi',
+        'Mimar',
+        'Avukat',
+        'Hemşire',
+        'Psikolog',
+        'Diyetisyen',
+        'Fizyoterapist',
+        'Sosyal Çalışmacı',
+        'Veteriner Hekim',
+        'Programcı',
+        'Tekniker',
+        'Teknisyen',
+        'Şoför',
+        'Tahsildar',
+        'Veznedar',
+        'Büro Personeli',
+        'Destek Personeli',
+        'Uzman Yardımcısı',
+        'Müfettiş Yardımcısı',
+        'Bilgisayar İşletmeni',
+        'Şehir Plancısı',
+        'Zabıta Memuru',
+        'İtfaiye Eri',
+        'Tıbbi Sekreter',
+        'Öğretim Üyesi',
+        'Araştırma Görevlisi',
+      ];
+      return `${idx + 1} | ${titles[idx]} | Lisans | KPSS P3 | 1 Adet`;
+    });
+    const duplicateRow = '31 | İnşaat Mühendisi | Lisans | KPSS P3 | 1 Adet';
+    const ambiguousGeneral =
+      'Lisans adayları için en az 70 puan, bazı kadrolar için en az 65 puan gerekir.';
+
+    const enriched = enrichAnnouncementFromPdfText(
+      base,
+      [...manyRows, duplicateRow, ambiguousGeneral].join('\n'),
+    );
+    expect(enriched.positions).toHaveLength(25);
+    expect(enriched.positions?.[0].minKpssScore).toBeNull();
+    expect(enriched.criteria.requirementsReviewed).toBe(false);
   });
 });

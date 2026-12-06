@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fetchAllOfficialSourcesV2 } from '@/modules/announcements/connectors';
 import {
   addVerifiedApplicationDates, parseIlanGovListing, parseYerelYonetimlerListing, readSupplementalSource,
 } from '@/modules/announcements/supplemental-sources';
@@ -63,5 +64,98 @@ describe('supplemental official sources', () => {
     expect(canLinkSupplementalListing(original, { ...published, noticeType: 'duzeltme' })).toBe(false);
     const linked = { ...original, verifiedSources: [{ source: published.source, sourceName: published.sourceName, url: published.sourceUrl }] };
     expect(canLinkSupplementalListing(linked, listing)).toBe(true);
+  });
+
+  it('retries yerel_yonetimler once on timeout or 5xx with Accept-Language and allows priorityOnly opt-in', async () => {
+    const yerelCard = `<a class="duyurular-category-card-wrapper" href="/ankara-duyuru-99">
+      <span>4 Aralık 2026</span><p>ANKARA BELEDİYE BAŞKANLIĞINA MEMUR ALIM İLANI</p></a>`;
+
+    const defaultPriorityFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url.includes('kamuilan.sbb.gov.tr')) {
+        return new Response('<ul id="nav2"><li><a href="ilanDetay.aspx?kod=1"><p class="alt_p1">ANKARA ÜNİVERSİTESİ</p><p class="alt_p2">1 MEMUR ALACAK</p></a></li></ul>', { status: 200 });
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const skippedRes = await fetchAllOfficialSourcesV2(defaultPriorityFetch, { priorityOnly: true });
+    expect(skippedRes.sourceCheckpoints.map((cp) => cp.source)).toEqual(['kariyer_kapisi', 'sbb']);
+
+    let yerelCalls = 0;
+    let capturedAcceptLang: string | null = null;
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+
+    const retryFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url.includes('kamuilan.sbb.gov.tr')) {
+        return new Response('<ul id="nav2"><li><a href="ilanDetay.aspx?kod=1"><p class="alt_p1">ANKARA ÜNİVERSİTESİ</p><p class="alt_p2">1 MEMUR ALACAK</p></a></li></ul>', { status: 200 });
+      }
+      if (url.includes('yerelyonetimler.csb.gov.tr')) {
+        yerelCalls += 1;
+        capturedAcceptLang = new Headers(init?.headers).get('Accept-Language');
+        if (yerelCalls === 1) {
+          throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+        }
+        return new Response(yerelCard, { status: 200 });
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const timeoutRetryRes = await fetchAllOfficialSourcesV2(retryFetch, {
+      timeoutMs: 3_000,
+      priorityOnly: true,
+      includeYerelYonetimler: true,
+    });
+    expect(yerelCalls).toBe(2);
+    expect(capturedAcceptLang).toBe('tr-TR,tr;q=0.9');
+    expect(timeoutSpy).toHaveBeenCalledWith(8_000);
+    expect(timeoutRetryRes.items.some((item) => item.id === 'yerel_yonetimler-99')).toBe(true);
+
+    let fiveXxCalls = 0;
+    const fiveXxFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url.includes('kamuilan.sbb.gov.tr')) {
+        return new Response('<ul id="nav2"><li><a href="ilanDetay.aspx?kod=1"><p class="alt_p1">ANKARA ÜNİVERSİTESİ</p><p class="alt_p2">1 MEMUR ALACAK</p></a></li></ul>', { status: 200 });
+      }
+      if (url.includes('yerelyonetimler.csb.gov.tr')) {
+        fiveXxCalls += 1;
+        if (fiveXxCalls === 1) return new Response('Bad Gateway', { status: 502 });
+        return new Response(yerelCard, { status: 200 });
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const fiveXxRes = await fetchAllOfficialSourcesV2(fiveXxFetch, {
+      priorityOnly: true,
+      includeYerelYonetimler: true,
+    });
+    expect(fiveXxCalls).toBe(2);
+    expect(fiveXxRes.sourceCheckpoints.find((cp) => cp.source === 'yerel_yonetimler')?.lastError).toBeNull();
+
+    let notFoundCalls = 0;
+    const notFoundFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url.includes('kamuilan.sbb.gov.tr')) {
+        return new Response('<ul id="nav2"><li><a href="ilanDetay.aspx?kod=1"><p class="alt_p1">ANKARA ÜNİVERSİTESİ</p><p class="alt_p2">1 MEMUR ALACAK</p></a></li></ul>', { status: 200 });
+      }
+      if (url.includes('yerelyonetimler.csb.gov.tr')) {
+        notFoundCalls += 1;
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const notFoundRes = await fetchAllOfficialSourcesV2(notFoundFetch, {
+      priorityOnly: true,
+      includeYerelYonetimler: true,
+    });
+    expect(notFoundCalls).toBe(1);
+    expect(notFoundRes.sourceCheckpoints.find((cp) => cp.source === 'yerel_yonetimler')?.lastError).toContain('404');
+
+    timeoutSpy.mockRestore();
   });
 });

@@ -1,7 +1,7 @@
 import { alertDeliveryId, attemptAlertDelivery, getAlertReason, getAlertText,
   isAlertCandidate } from './announcement-alerts';
 import type { Announcement } from '@/modules/announcements/types';
-import { getDeadlineDaysLeft } from '@/modules/announcements';
+import { getDeadlineDaysLeft } from '@/modules/announcements/filters';
 import {
   canSaveAnotherAnnouncement,
   getUserBillingState,

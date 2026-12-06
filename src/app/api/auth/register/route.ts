@@ -6,10 +6,14 @@ import {
   registerUser,
   SESSION_COOKIE_NAME,
 } from '@/modules/identity';
+import { enforceAuthRateLimit } from '@/modules/identity/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  const limited = enforceAuthRateLimit(request, 'register', 10, 15 * 60_000);
+  if (limited) return limited;
+
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;

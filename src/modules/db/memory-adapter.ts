@@ -965,6 +965,15 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   async recordSyncRun(run: SyncRun): Promise<SyncRun> {
     const copy = { ...run };
     this.syncRuns.set(copy.id, copy);
+    const startedMs = Date.parse(copy.startedAt);
+    if (Number.isFinite(startedMs)) {
+      const cutoff = new Date(startedMs - 30 * 86_400_000).toISOString();
+      for (const [id, existing] of this.syncRuns.entries()) {
+        if (existing.startedAt < cutoff) {
+          this.syncRuns.delete(id);
+        }
+      }
+    }
     return { ...copy };
   }
 

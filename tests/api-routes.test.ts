@@ -24,6 +24,7 @@ import {
   PATCH as updateSavedProgressHandler,
   POST as saveAnnouncementHandler,
 } from '@/app/api/saved/route';
+import { GET as syncStatusHandler } from '@/app/api/sync/status/route';
 import { INITIAL_ANNOUNCEMENTS } from '@/modules/announcements';
 import { resetMemoryDb } from '@/modules/db';
 
@@ -99,6 +100,80 @@ describe('API route handlers end-to-end', () => {
       { params: Promise.resolve({ id: 'olmayan-id' }) },
     );
     expect(missingRes.status).toBe(404);
+  });
+
+  it('strips extractedTextExcerpt and evidence from list responses while ?q= matches excerpt and sets cache headers', async () => {
+    const db = resetMemoryDb();
+    const base = INITIAL_ANNOUNCEMENTS[0];
+    await db.upsertAnnouncements([
+      {
+        ...base,
+        id: 'live-excerpt-strip-1',
+        externalId: 'LIVE-EXCERPT-1',
+        isDemo: false,
+        status: 'acik',
+        publishedAt: '2026-11-20',
+        deadlineAt: '2100-01-15',
+        criteria: {
+          ...base.criteria,
+          qualificationCodes: ['4531'],
+          extractedTextExcerpt: 'BenzersizAdayMetni9876 belgesi gereklidir.',
+          evidence: [{ excerpt: 'Sayfa 2 kanıt metni', page: 2 }],
+        },
+      },
+    ]);
+
+    const anonRes = await getAnnouncementsHandler(
+      new Request('http://localhost/api/announcements?status=acik&q=BenzersizAdayMetni9876'),
+    );
+    expect(anonRes.status).toBe(200);
+    expect(anonRes.headers.get('cache-control')).toBe(
+      'public, s-maxage=60, stale-while-revalidate=120',
+    );
+    expect(anonRes.headers.get('vary')).toBe('Cookie');
+
+    const anonData = await anonRes.json();
+    expect(anonData.items).toHaveLength(1);
+    expect(anonData.items[0].id).toBe('live-excerpt-strip-1');
+    expect(anonData.items[0].criteria.qualificationCodes).toEqual(['4531']);
+    expect(anonData.items[0].criteria.extractedTextExcerpt).toBeUndefined();
+    expect(anonData.items[0].criteria.evidence).toBeUndefined();
+
+    // Detail endpoint preserves extractedTextExcerpt and evidence
+    const detailRes = await getAnnouncementByIdHandler(
+      new Request('http://localhost/api/announcements/live-excerpt-strip-1'),
+      { params: Promise.resolve({ id: 'live-excerpt-strip-1' }) },
+    );
+    expect(detailRes.status).toBe(200);
+    const detailData = await detailRes.json();
+    expect(detailData.announcement.criteria.extractedTextExcerpt).toBe(
+      'BenzersizAdayMetni9876 belgesi gereklidir.',
+    );
+    expect(detailData.announcement.criteria.evidence).toEqual([
+      { excerpt: 'Sayfa 2 kanıt metni', page: 2 },
+    ]);
+
+    // Authenticated list responses must be private, no-store
+    const regRes = await registerHandler(
+      jsonRequest('http://localhost/api/auth/register', 'POST', {
+        email: 'cache-user@example.com',
+        password: 'GucluParola123!',
+        acceptedTerms: true,
+        acceptedPrivacy: true,
+      }),
+    );
+    const cookie = extractSessionCookie(regRes);
+    const authRes = await getAnnouncementsHandler(
+      jsonRequest('http://localhost/api/announcements?status=acik', 'GET', undefined, cookie),
+    );
+    expect(authRes.status).toBe(200);
+    expect(authRes.headers.get('cache-control')).toBe('private, no-store');
+
+    const statusRes = await syncStatusHandler();
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.headers.get('cache-control')).toBe(
+      'public, s-maxage=30, stale-while-revalidate=60',
+    );
   });
 
   it('supports full SaaS lifecycle: register, profile, matched gate, saved limit, billing, prefs, login/logout, KVKK delete', async () => {

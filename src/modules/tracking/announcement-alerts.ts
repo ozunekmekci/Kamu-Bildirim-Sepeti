@@ -1,6 +1,6 @@
 import { getIstanbulDay } from '@/modules/announcements/application-status';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
-import { matchesSavedSearchFilters } from '@/modules/announcements/service';
+import { matchesSavedSearchFilters } from '@/modules/announcements/filters';
 import type { Announcement } from '@/modules/announcements/types';
 import type { AlertDeliveryKey, DatabaseAdapter, NotificationPreferences, SavedSearchRecord, UserProfile } from '@/modules/db/types';
 import { generateId } from '@/modules/identity/crypto';

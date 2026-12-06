@@ -1,5 +1,5 @@
 import { isFollowupNotice, officialReferences } from './followup';
-import { canVerifyRequirements } from './requirements-review';
+import { canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { extractCriteriaFromText, extractQuota } from './parsers';
 import {
@@ -15,6 +15,11 @@ import type {
 } from './types';
 
 const EXCERPT_MAX_CHARS = 1600;
+const MAX_TABLE_POSITIONS = 25;
+const ROW_WINDOW_MAX_CHARS = 450;
+const ROW_WINDOW_EXTRA_LINES = 3;
+const EXAM_PASS_CONTEXT_REGEX =
+  /\b(?:sozlu|uygulamali|yazili\s+sinav|mulakat|sinavda\s+basarili|basarili\s+sayil|ortalamasi|ortalamasinin|ortalama|her\s+iki\s+sinav|giris\s+sinav|parkur|fiziki\s+yeterlilik)\b/;
 
 const KNOWN_POSITION_TITLES: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /\bitfaiye\s+eri\b/i, label: 'İtfaiye Eri' },
@@ -137,19 +142,313 @@ function extractOfficialApplyUrl(cleanedText: string): string | null {
   return preferred ?? candidates[0];
 }
 
+const SECTION_HEADING_REGEX =
+  /^(?:genel\s+sart|ozel\s+sart|basvuru\s+(?:genel|ozel|sart|tarih|yeri|sekli)|aranan\s+(?:genel\s+|ozel\s+)?sart|istenilen\s+belge|sinav\s+(?:yeri|tarih|sekl)|degerlendirme|notlar|aciklamalar)\b/;
+
+function foldTurkishForMatching(text: string): string {
+  return text
+    .normalize('NFC')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'ı')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ç/g, 'c')
+    .replace(/ğ/g, 'g')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ş/g, 's')
+    .replace(/ü/g, 'u')
+    .replace(/[âîû]/g, (m) => ({ â: 'a', î: 'i', û: 'u' }[m] || m));
+}
+
+function filterSubsumedTitles(labels: string[]): string[] {
+  const unique = dedupeNormalized(labels);
+  return unique.filter((label) => {
+    const norm = normalizeTrSearch(label);
+    return !unique.some((other) => {
+      if (other === label) return false;
+      const otherNorm = normalizeTrSearch(other);
+      return otherNorm.length > norm.length && otherNorm.includes(norm);
+    });
+  });
+}
+
+export function findDistinctPositionTitles(text: string): string[] {
+  const foldedText = foldTurkishForMatching(text);
+  const matched = KNOWN_POSITION_TITLES
+    .filter(({ pattern }) => pattern.test(foldedText))
+    .map((entry) => entry.label);
+  return filterSubsumedTitles(matched);
+}
+
+function matchMostSpecificTitleOnLine(line: string): string | null {
+  const foldedLine = foldTurkishForMatching(line);
+  const matched = KNOWN_POSITION_TITLES
+    .filter(({ pattern }) => pattern.test(foldedLine))
+    .map((entry) => entry.label);
+  if (matched.length === 0) return null;
+  return filterSubsumedTitles(matched)[0] ?? matched[0];
+}
+
+function hasRowStructuredIndicator(windowText: string): boolean {
+  if (/\bp-?(?:3|93|94)\b/i.test(windowText)) return true;
+  return /\b(?:kpss|lisans|onlisans|on\s+lisans|ortaogretim|lise)\b|\b(?:adet|adedi|kontenjan)\s+\d{1,4}\b|\b\d{1,4}\s*(?:adet|kisi|kadro)\b/.test(
+    normalizeTrSearch(windowText),
+  );
+}
+
+function extractRowQuota(windowText: string): number | null {
+  const explicitMatch =
+    windowText.match(/(?:kadro\s+)?(?:adedi|kontenjan[ıi]?|adet)\s*[:\-]?\s*\n?\s*(\d{1,4})\b/i) ??
+    windowText.match(/\b(\d{1,4})\s*(?:adet|kişi|kadro)\b/i);
+  if (explicitMatch) {
+    const val = Number(explicitMatch[1]);
+    if (Number.isFinite(val) && val > 0 && val < 5000) return val;
+  }
+  const withoutSerial = windowText.replace(/^\s*\d{1,3}[.)|\-\s]+/, '');
+  return extractPdfQuota(withoutSerial);
+}
+
+function extractUnambiguousGlobalMinScore(
+  generalText: string,
+  generalCriteria: AnnouncementCriteria,
+): number | null {
+  if (generalCriteria.minKpssScore === null) return null;
+  const distinctScores = new Set<number>();
+  const thresholdRegex =
+    /(?:en\s+az|taban(?:\s+puan[ıi]?)?|asgari|baraj)\s*[:\-]?\s*(\d{2,3}(?:[.,]\d+)?)\b|\b(?:p-?(?:3|93|94)|kpss)\s*[:\-]?\s*(\d{2,3}(?:[.,]\d+)?)\b/gi;
+  for (const m of generalText.matchAll(thresholdRegex)) {
+    const idx = m.index ?? 0;
+    const preceding = normalizeTrSearch(generalText.slice(Math.max(0, idx - 100), idx));
+    if (EXAM_PASS_CONTEXT_REGEX.test(preceding)) continue;
+    const raw = m[1] ?? m[2];
+    const val = Number((raw ?? '').replace(',', '.'));
+    if (Number.isFinite(val) && val >= 50 && val <= 100) {
+      distinctScores.add(val);
+    }
+  }
+  if (distinctScores.size > 1) return null;
+  return generalCriteria.minKpssScore;
+}
+
+function coalesceSameTitlePositions(positions: AnnouncementPosition[]): AnnouncementPosition[] {
+  const result: AnnouncementPosition[] = [];
+  for (const pos of positions) {
+    const titleNorm = normalizeTrSearch(pos.title);
+    const compatibleIdx = result.findIndex((existing) => {
+      if (normalizeTrSearch(existing.title) !== titleNorm) return false;
+      const eduCompatible =
+        existing.educationLevel === null ||
+        pos.educationLevel === null ||
+        existing.educationLevel === pos.educationLevel;
+      const kpssCompatible =
+        existing.kpssScoreType === null ||
+        pos.kpssScoreType === null ||
+        existing.kpssScoreType === pos.kpssScoreType;
+      return eduCompatible && kpssCompatible;
+    });
+    if (compatibleIdx === -1) {
+      result.push(pos);
+      continue;
+    }
+    const existing = result[compatibleIdx];
+    const mergedCriteria: AnnouncementCriteria = {
+      ...(existing.criteria ?? pos.criteria!),
+      educationLevels: Array.from(
+        new Set([
+          ...(existing.criteria?.educationLevels ?? []),
+          ...(pos.criteria?.educationLevels ?? []),
+        ]),
+      ),
+      kpssScoreTypes: Array.from(
+        new Set([
+          ...(existing.criteria?.kpssScoreTypes ?? []),
+          ...(pos.criteria?.kpssScoreTypes ?? []),
+        ]),
+      ),
+      minKpssScore: existing.minKpssScore ?? pos.minKpssScore,
+      maxAge: existing.maxAge ?? pos.maxAge,
+      militaryRequired: existing.militaryRequired || pos.militaryRequired,
+      requirementsReviewed:
+        existing.criteria?.requirementsReviewed === false || pos.criteria?.requirementsReviewed === false
+          ? false
+          : Boolean(existing.criteria?.requirementsReviewed || pos.criteria?.requirementsReviewed),
+    };
+    const mergedEdu = existing.educationLevel ?? pos.educationLevel;
+    const mergedKpss = existing.kpssScoreType ?? pos.kpssScoreType;
+    result[compatibleIdx] = {
+      ...existing,
+      quota: existing.quota ?? pos.quota,
+      educationLevel: mergedEdu,
+      kpssScoreType: mergedKpss,
+      minKpssScore: existing.minKpssScore ?? pos.minKpssScore,
+      maxAge: existing.maxAge ?? pos.maxAge,
+      militaryRequired: existing.militaryRequired || pos.militaryRequired,
+      criteria: mergedCriteria,
+      requirementsSummary: buildPositionRequirementsSummary(mergedCriteria),
+    };
+  }
+  return result;
+}
+
+function scanMultiPositionTable(
+  baseAnnouncement: Announcement,
+  cleanedText: string,
+  resolvedCity: string,
+  examType: ExamType,
+): { positions: AnnouncementPosition[]; generalHeaderText: string } {
+  const lines = cleanedText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  interface RawRow {
+    title: string;
+    sourceLine: string;
+    windowText: string;
+    lineIndices: number[];
+  }
+
+  const rawRows: RawRow[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const title = matchMostSpecificTitleOnLine(lines[i]);
+    if (!title) {
+      i += 1;
+      continue;
+    }
+
+    const windowLines = [lines[i]];
+    const lineIndices = [i];
+    let charCount = lines[i].length;
+    for (let j = i + 1; j <= Math.min(i + ROW_WINDOW_EXTRA_LINES, lines.length - 1); j += 1) {
+      const nextLine = lines[j];
+      if (charCount + 1 + nextLine.length > ROW_WINDOW_MAX_CHARS) break;
+      if (SECTION_HEADING_REGEX.test(normalizeTrSearch(nextLine))) break;
+      const currentWindowHasIndicator = hasRowStructuredIndicator(windowLines.join('\n'));
+      if (lines[i].includes('|') && currentWindowHasIndicator && !nextLine.includes('|')) break;
+      if (currentWindowHasIndicator && !/^[-*•]\s/.test(lines[i]) && /^[-*•]\s/.test(nextLine)) {
+        break;
+      }
+      const nextTitle = matchMostSpecificTitleOnLine(nextLine);
+      if (
+        nextTitle &&
+        nextTitle !== title &&
+        (hasRowStructuredIndicator(nextLine) || !/\b(?:mezun|program|b[öo]l[üu]m)/i.test(nextLine))
+      ) {
+        break;
+      }
+      windowLines.push(nextLine);
+      lineIndices.push(j);
+      charCount += 1 + nextLine.length;
+    }
+
+    const windowText = windowLines.join('\n');
+    if (!hasRowStructuredIndicator(windowText)) {
+      i += 1;
+      continue;
+    }
+
+    rawRows.push({ title, sourceLine: lines[i], windowText, lineIndices });
+    i = lineIndices[lineIndices.length - 1] + 1;
+  }
+
+  const candidateRows = rawRows.filter((row) => {
+    const isHeadline =
+      /\bal[ıi]m\s+ilan[ıi]\b/i.test(row.sourceLine) &&
+      !/[|\t]|\b(?:adet|adedi|kontenjan)\b/i.test(row.sourceLine);
+    if (!isHeadline) return true;
+    const norm = normalizeTrSearch(row.title);
+    return !rawRows.some((other) => {
+      if (other === row) return false;
+      const otherNorm = normalizeTrSearch(other.title);
+      return otherNorm.length > norm.length && otherNorm.includes(norm);
+    });
+  });
+
+  const consumedIndices = new Set<number>();
+  for (const row of candidateRows) {
+    for (const idx of row.lineIndices) consumedIndices.add(idx);
+  }
+  const generalHeaderText = lines.filter((_, idx) => !consumedIndices.has(idx)).join('\n');
+  const generalCriteria = extractCriteriaFromText(generalHeaderText, resolvedCity);
+  const unambiguousGlobalMinScore = extractUnambiguousGlobalMinScore(
+    generalHeaderText,
+    generalCriteria,
+  );
+
+  const built: AnnouncementPosition[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const row of candidateRows) {
+    const rawRowCriteria = extractCriteriaFromText(row.windowText, resolvedCity);
+    const rowCriteria: AnnouncementCriteria = {
+      ...rawRowCriteria,
+      minKpssScore: rawRowCriteria.minKpssScore ?? unambiguousGlobalMinScore,
+      maxAge: rawRowCriteria.maxAge ?? generalCriteria.maxAge ?? null,
+      militaryRequired: rawRowCriteria.militaryRequired || generalCriteria.militaryRequired,
+      gender: rawRowCriteria.gender ?? generalCriteria.gender ?? null,
+    };
+    rowCriteria.requirementsReviewed = canVerifyRequirements(rowCriteria, row.windowText);
+
+    const educationLevel = rowCriteria.educationLevels[0] ?? null;
+    const kpssScoreType = rowCriteria.kpssScoreTypes[0] ?? null;
+    const dedupeKey = `${normalizeTrSearch(row.title)}|${educationLevel ?? ''}|${kpssScoreType ?? ''}`;
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+
+    const rowCity =
+      rowCriteria.cities[0] && rowCriteria.cities[0] !== 'TÜRKİYE GENELİ'
+        ? rowCriteria.cities[0]
+        : resolvedCity;
+
+    built.push({
+      id: `${baseAnnouncement.id}-pos-${built.length + 1}`,
+      announcementId: baseAnnouncement.id,
+      title: row.title,
+      unvan: row.title,
+      city: rowCity,
+      district: null,
+      quota: extractRowQuota(row.windowText),
+      educationLevel,
+      kpssScoreType,
+      minKpssScore: rowCriteria.minKpssScore,
+      maxAge: rowCriteria.maxAge ?? null,
+      militaryRequired: rowCriteria.militaryRequired,
+      qualificationCodes: [...rowCriteria.qualificationCodes],
+      evaluationMethod: evaluationMethodForExamType(examType),
+      isInterviewFree: examType === 'kpss_only',
+      requirementsSummary: buildPositionRequirementsSummary(rowCriteria),
+      criteria: rowCriteria,
+    });
+  }
+
+  const coalesced = coalesceSameTitlePositions(built)
+    .slice(0, MAX_TABLE_POSITIONS)
+    .map((pos, idx) => ({
+      ...pos,
+      id: `${baseAnnouncement.id}-pos-${idx + 1}`,
+    }));
+
+  return { positions: coalesced, generalHeaderText };
+}
+
 function detectPrimaryPositionTitle(
   announcementTitle: string,
   cleanedText: string,
+  distinctTitles: string[],
 ): string | null {
-  for (const entry of KNOWN_POSITION_TITLES) {
-    if (entry.pattern.test(announcementTitle.toLocaleLowerCase('tr-TR'))) {
-      return entry.label;
+  const headlineMatch = matchMostSpecificTitleOnLine(announcementTitle);
+  if (headlineMatch) {
+    if (
+      distinctTitles.length === 1 &&
+      normalizeTrSearch(distinctTitles[0]).includes(normalizeTrSearch(headlineMatch))
+    ) {
+      return distinctTitles[0];
     }
+    return headlineMatch;
   }
-  for (const entry of KNOWN_POSITION_TITLES) {
-    if (entry.pattern.test(cleanedText.toLocaleLowerCase('tr-TR'))) {
-      return entry.label;
-    }
+  if (distinctTitles.length > 0) {
+    return distinctTitles[0];
   }
   const norm = normalizeTrSearch(`${announcementTitle} ${cleanedText}`);
   if (
@@ -355,45 +654,6 @@ export function enrichAnnouncementFromPdfText(
       ? pdfCriteria.summaryLines
       : baseAnnouncement.criteria.summaryLines;
 
-  // PDF processing currently builds a single synthetic position from the whole notice.
-  // Leave mixed or ambiguous tables for manual review instead of merging different posts.
-  const lowerText = cleanedText.toLocaleLowerCase('tr-TR');
-  const titlesInNotice = KNOWN_POSITION_TITLES.filter(({ pattern }) => pattern.test(lowerText));
-  const requirementsReviewed = titlesInNotice.length === 1 &&
-    titlesInNotice[0].pattern.test(baseAnnouncement.title.toLocaleLowerCase('tr-TR')) &&
-    pdfCriteria.educationLevels.length <= 1 && canVerifyRequirements(pdfCriteria, cleanedText);
-  const evidence = rawText.split('\f').flatMap((pageText, index) => {
-    const line = pageText.split(/\r?\n/).map((entry) => entry.trim().replace(/ {2,}/g, ' '))
-      .find((entry) => /\bKPSS\b|[Pp](?:3|93|94)\b|mezun|öğrenim|sertifika|nitelik/iu.test(entry));
-    if (!line) return [];
-    const page = index + 1;
-    const url = /\.pdf(?:[?#]|$)/i.test(baseAnnouncement.sourceUrl)
-      ? baseAnnouncement.sourceUrl.split('#')[0] + '#page=' + page : undefined;
-    return [{ excerpt: line.slice(0, 220), page, ...(url ? { url } : {}) }];
-  }).slice(0, 5);
-  const mergedCriteria: AnnouncementCriteria = {
-    evidence,
-    requirementsReviewed,
-    educationLevels: mergedEducationLevels,
-    kpssScoreTypes: mergedKpssScoreTypes,
-    minKpssScore: mergedMinKpssScore,
-    cities: mergedCities,
-    militaryRequired:
-      baseAnnouncement.criteria.militaryRequired || pdfCriteria.militaryRequired,
-    driverLicenses: mergedDriverLicenses,
-    certificates: mergedCertificates,
-    qualificationCodes: mergedQualificationCodes,
-    summaryLines,
-    departments: mergedDepartments,
-    maxAge: mergedMaxAge,
-    gender: mergedGender,
-    extractedTextExcerpt,
-  };
-
-  const resolvedQuota = baseAnnouncement.quota ?? extractPdfQuota(cleanedText);
-  const resolvedApplyUrl =
-    baseAnnouncement.applyUrl ?? extractOfficialApplyUrl(cleanedText);
-
   const classification = classifyAnnouncement({
     source: baseAnnouncement.source,
     institution: baseAnnouncement.institution,
@@ -410,43 +670,111 @@ export function enrichAnnouncementFromPdfText(
       ? baseAnnouncement.employmentType
       : classification.employmentType;
 
+  const distinctTitles = findDistinctPositionTitles(cleanedText);
+  const { positions: scannedTablePositions, generalHeaderText } = scanMultiPositionTable(
+    baseAnnouncement,
+    cleanedText,
+    resolvedCity,
+    examType,
+  );
+  const hasMultiPositionTable = scannedTablePositions.length >= 2;
+
+  const tableMinScores = scannedTablePositions
+    .map((p) => p.minKpssScore)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const resolvedMergedMinKpssScore = hasMultiPositionTable
+    ? tableMinScores.length > 0
+      ? Math.min(...tableMinScores)
+      : mergedMinKpssScore
+    : mergedMinKpssScore;
+
+  const requirementsReviewed = hasMultiPositionTable
+    ? !hasReviewOnlyConditions(generalHeaderText) &&
+      scannedTablePositions.some((p) => p.criteria?.requirementsReviewed === true)
+    : distinctTitles.length === 1 &&
+      pdfCriteria.educationLevels.length <= 1 &&
+      canVerifyRequirements(pdfCriteria, cleanedText);
+
+  const evidence = rawText.split('\f').flatMap((pageText, index) => {
+    const line = pageText.split(/\r?\n/).map((entry) => entry.trim().replace(/ {2,}/g, ' '))
+      .find((entry) => /\bKPSS\b|[Pp](?:3|93|94)\b|mezun|öğrenim|sertifika|nitelik/iu.test(entry));
+    if (!line) return [];
+    const page = index + 1;
+    const url = /\.pdf(?:[?#]|$)/i.test(baseAnnouncement.sourceUrl)
+      ? baseAnnouncement.sourceUrl.split('#')[0] + '#page=' + page : undefined;
+    return [{ excerpt: line.slice(0, 220), page, ...(url ? { url } : {}) }];
+  }).slice(0, 5);
+  const mergedCriteria: AnnouncementCriteria = {
+    evidence,
+    requirementsReviewed,
+    educationLevels: mergedEducationLevels,
+    kpssScoreTypes: mergedKpssScoreTypes,
+    minKpssScore: resolvedMergedMinKpssScore,
+    cities: mergedCities,
+    militaryRequired:
+      baseAnnouncement.criteria.militaryRequired || pdfCriteria.militaryRequired,
+    driverLicenses: mergedDriverLicenses,
+    certificates: mergedCertificates,
+    qualificationCodes: mergedQualificationCodes,
+    summaryLines,
+    departments: mergedDepartments,
+    maxAge: mergedMaxAge,
+    gender: mergedGender,
+    extractedTextExcerpt,
+  };
+
+  const totalScannedQuota = scannedTablePositions.reduce((sum, p) => sum + (p.quota ?? 0), 0);
+  const resolvedQuota =
+    baseAnnouncement.quota ??
+    (hasMultiPositionTable && totalScannedQuota > 0 ? totalScannedQuota : extractPdfQuota(cleanedText));
+  const resolvedApplyUrl =
+    baseAnnouncement.applyUrl ?? extractOfficialApplyUrl(cleanedText);
+
   let positions: AnnouncementPosition[] = baseAnnouncement.positions
     ? [...baseAnnouncement.positions]
     : [];
 
   if (positions.length === 0) {
-    const primaryTitle = detectPrimaryPositionTitle(baseAnnouncement.title, cleanedText);
-    const hasStructuredCriteria =
-      mergedEducationLevels.length > 0 ||
-      mergedKpssScoreTypes.length > 0 ||
-      mergedMinKpssScore !== null ||
-      mergedDepartments.length > 0 ||
-      mergedDriverLicenses.length > 0 ||
-      mergedMaxAge !== null ||
-      resolvedQuota !== null;
+    if (hasMultiPositionTable) {
+      positions = scannedTablePositions;
+    } else {
+      const primaryTitle = detectPrimaryPositionTitle(
+        baseAnnouncement.title,
+        cleanedText,
+        distinctTitles,
+      );
+      const hasStructuredCriteria =
+        mergedEducationLevels.length > 0 ||
+        mergedKpssScoreTypes.length > 0 ||
+        resolvedMergedMinKpssScore !== null ||
+        mergedDepartments.length > 0 ||
+        mergedDriverLicenses.length > 0 ||
+        mergedMaxAge !== null ||
+        resolvedQuota !== null;
 
-    if (primaryTitle && hasStructuredCriteria) {
-      positions = [
-        {
-          id: `${baseAnnouncement.id}-pos-1`,
-          announcementId: baseAnnouncement.id,
-          title: primaryTitle,
-          unvan: primaryTitle,
-          city: resolvedCity,
-          district: null,
-          quota: resolvedQuota,
-          educationLevel: mergedEducationLevels[0] ?? null,
-          kpssScoreType: mergedKpssScoreTypes[0] ?? null,
-          minKpssScore: mergedMinKpssScore,
-          maxAge: mergedMaxAge,
-          militaryRequired: mergedCriteria.militaryRequired,
-          qualificationCodes: [...mergedQualificationCodes],
-          evaluationMethod: evaluationMethodForExamType(examType),
-          isInterviewFree: examType === 'kpss_only',
-          requirementsSummary: buildPositionRequirementsSummary(mergedCriteria),
-          criteria: mergedCriteria,
-        },
-      ];
+      if (primaryTitle && hasStructuredCriteria) {
+        positions = [
+          {
+            id: `${baseAnnouncement.id}-pos-1`,
+            announcementId: baseAnnouncement.id,
+            title: primaryTitle,
+            unvan: primaryTitle,
+            city: resolvedCity,
+            district: null,
+            quota: resolvedQuota,
+            educationLevel: mergedEducationLevels[0] ?? null,
+            kpssScoreType: mergedKpssScoreTypes[0] ?? null,
+            minKpssScore: resolvedMergedMinKpssScore,
+            maxAge: mergedMaxAge,
+            militaryRequired: mergedCriteria.militaryRequired,
+            qualificationCodes: [...mergedQualificationCodes],
+            evaluationMethod: evaluationMethodForExamType(examType),
+            isInterviewFree: examType === 'kpss_only',
+            requirementsSummary: buildPositionRequirementsSummary(mergedCriteria),
+            criteria: mergedCriteria,
+          },
+        ];
+      }
     }
   }
 
