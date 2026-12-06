@@ -95,6 +95,76 @@ describe('sync-remote incremental PDF & OCR enrichment', () => {
     const spaceStyle = parseSyncRemoteArgs(['--pdf-limit', '0', '--ocr-limit', '0']);
     expect(spaceStyle.pdfLimit).toBe(0);
     expect(spaceStyle.ocrLimit).toBe(0);
+
+    expect(parseSyncRemoteArgs(['--include-supplemental'], {}).includeSupplemental).toBe(true);
+    expect(parseSyncRemoteArgs([], { INCLUDE_SUPPLEMENTAL: '1' }).includeSupplemental).toBe(true);
+  });
+
+  it('priority-only with --include-supplemental does not fail on yerel_yonetimler timeout but still fails on sbb error', async () => {
+    const sbbOkHtml = `
+      <ul id="nav2"><li><a href="ilanDetay.aspx?kod=OK1">
+        <p class="alt_p1">BOZKÖY BELEDİYE BAŞKANLIĞI</p>
+        <p class="alt_p2">1 İTFAİYE ERİ ALACAK<em> ( 21 Aralık - 23 Aralık) </em></p>
+      </a></li></ul>`;
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    let yerelFetched = false;
+    const yerelTimeoutFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url === 'https://kamuilan.sbb.gov.tr/') return new Response(sbbOkHtml, { status: 200 });
+      if (url.includes('yerelyonetimler.csb.gov.tr')) {
+        yerelFetched = true;
+        throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+      }
+      if (url.includes('/api/cron/ingest') && (init?.method ?? 'GET') === 'POST') {
+        return new Response(JSON.stringify({ inserted: 1, updated: 0, positionsSaved: 0 }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ enrichedIds: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await expect(runSyncRemote(
+      {
+        target: 'https://target.workers.dev',
+        enrichLimit: 0,
+        pdfLimit: 0,
+        ocrLimit: 0,
+        dryRun: false,
+        priorityOnly: true,
+        includeSupplemental: true,
+      },
+      { CRON_SECRET: 'cron-secret-xyz' },
+      yerelTimeoutFetch,
+    )).resolves.toBeUndefined();
+    expect(yerelFetched).toBe(true);
+
+    const sbbFailFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url === 'https://kamuilan.sbb.gov.tr/') return new Response('Forbidden', { status: 403 });
+      if (url.includes('yerelyonetimler.csb.gov.tr')) return new Response('<html></html>', { status: 200 });
+      if (url.includes('/api/cron/ingest') && (init?.method ?? 'GET') === 'POST') {
+        return new Response(JSON.stringify({ inserted: 0, updated: 0, positionsSaved: 0 }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ enrichedIds: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await expect(runSyncRemote(
+      {
+        target: 'https://target.workers.dev',
+        enrichLimit: 0,
+        pdfLimit: 0,
+        ocrLimit: 0,
+        dryRun: false,
+        priorityOnly: true,
+        includeSupplemental: true,
+      },
+      { CRON_SECRET: 'cron-secret-xyz' },
+      sbbFailFetch,
+    )).rejects.toThrow('priority source');
+
+    logSpy.mockRestore();
   });
 
   it('fetches enrichedIds from GET /api/cron/ingest and fails open on error', async () => {

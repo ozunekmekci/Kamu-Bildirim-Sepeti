@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/modules/db';
 import { IdentityError, requestPasswordReset } from '@/modules/identity';
+import { enforceAuthRateLimit } from '@/modules/identity/rate-limit';
 import { createEmailAdapter } from '@/modules/tracking';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  const limited = enforceAuthRateLimit(request, 'forgot-password', 6, 15 * 60_000);
+  if (limited) return limited;
+
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;

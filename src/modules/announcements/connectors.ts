@@ -1499,11 +1499,33 @@ export async function fetchAllOfficialSourcesV2(
 
   const now = new Date();
   const readYerel = async (url: string) => {
-    const response = await fetchWithTimeout(fetcher ?? fetch, url, {
-      headers: { Accept: 'text/html', 'User-Agent': USER_AGENT },
-    }, timeoutMs);
-    if (!response.ok) throw new Error(`HTTP ${response.status} yanıtı alındı.`);
-    return response.text();
+    const yerelFetch = resolveFetcher(fetcher);
+    if (!yerelFetch) throw new Error('Fetch istemcisi kullanılabilir değil.');
+    const attemptTimeout = Math.max(timeoutMs, 8_000);
+    const init: RequestInit = {
+      headers: {
+        Accept: 'text/html',
+        'Accept-Language': 'tr-TR,tr;q=0.9',
+        'User-Agent': USER_AGENT,
+      },
+    };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetchWithTimeout(yerelFetch, url, init, attemptTimeout);
+        if (response.ok) return response.text();
+        if (response.status >= 500 && attempt === 0) {
+          await response.body?.cancel().catch(() => {});
+          continue;
+        }
+        throw new Error(`HTTP ${response.status} yanıtı alındı.`);
+      } catch (err) {
+        const errName = err && typeof err === 'object' && 'name' in err ? String(err.name) : '';
+        const isTimeout = errName === 'AbortError' || errName === 'TimeoutError';
+        if (isTimeout && attempt === 0) continue;
+        throw err;
+      }
+    }
+    throw new Error('Yerel Yönetimler isteği başarısız oldu.');
   };
   const [kkRes, sbbRes, iskurRes, rgRes, yerelRes, ilanRes] = await Promise.all([
     options?.skipSources?.has('kariyer_kapisi') ? Promise.resolve(null) : loadPrioritySource(() => fetchKariyerKapisiApi(fetcher, {
@@ -1529,7 +1551,7 @@ export async function fetchAllOfficialSourcesV2(
           previousCheckpoint: checkpoints.resmi_gazete ?? null,
         })
       : Promise.resolve(null),
-    !options?.priorityOnly && options?.includeYerelYonetimler && supplementalCheckDue(checkpoints.yerel_yonetimler, now)
+    options?.includeYerelYonetimler && supplementalCheckDue(checkpoints.yerel_yonetimler, now)
       ? readSupplementalSource('yerel_yonetimler', readYerel, checkpoints.yerel_yonetimler, now)
       : null,
     !options?.priorityOnly && options?.renderIlanPage && supplementalCheckDue(checkpoints.ilan_gov, now)

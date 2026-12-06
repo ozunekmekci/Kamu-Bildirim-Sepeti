@@ -22,6 +22,7 @@ export interface SyncRemoteCliOptions {
   ocrLimit: number;
   dryRun: boolean;
   priorityOnly?: boolean;
+  includeSupplemental?: boolean;
 }
 
 export type PdfTextExtractorFn = (
@@ -78,11 +79,16 @@ export function parseSyncRemoteArgs(
   let ocrLimit = DEFAULT_OCR_LIMIT;
   let dryRun = false;
   let priorityOnly = false;
+  let includeSupplemental = env.INCLUDE_SUPPLEMENTAL === '1' || env.INCLUDE_SUPPLEMENTAL === 'true';
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--priority-only') {
       priorityOnly = true;
+      continue;
+    }
+    if (arg === '--include-supplemental') {
+      includeSupplemental = true;
       continue;
     }
     if (arg === '--dry-run') {
@@ -140,6 +146,7 @@ export function parseSyncRemoteArgs(
     ocrLimit,
     dryRun,
     ...(priorityOnly ? { priorityOnly } : {}),
+    ...(includeSupplemental ? { includeSupplemental } : {}),
   };
 }
 
@@ -415,7 +422,11 @@ export async function runSyncRemote(
   const requests = fetchFn;
   if (!options.dryRun && !cronSecret) throw new Error('A source ingest secret is required.');
 
-  const v2 = await fetchAllOfficialSourcesV2(fetchFn, { timeoutMs: 12_000, priorityOnly: options.priorityOnly });
+  const v2 = await fetchAllOfficialSourcesV2(fetchFn, {
+    timeoutMs: 12_000,
+    priorityOnly: options.priorityOnly,
+    includeYerelYonetimler: Boolean(options.includeSupplemental),
+  });
   const trigger = options.priorityOnly ? 'priority_source_runner' : 'github_actions_sync_remote';
   let totalInserted = 0;
   let totalUpdated = 0;
@@ -588,7 +599,11 @@ export async function runSyncRemote(
       2,
     ),
   );
-  if (options.priorityOnly && v2.sourceCheckpoints.some((cp) => cp.lastError)) {
+  const prioritySources = new Set(['sbb', 'kariyer_kapisi']);
+  if (
+    options.priorityOnly &&
+    v2.sourceCheckpoints.some((cp) => prioritySources.has(cp.source) && cp.lastError)
+  ) {
     throw new Error('At least one priority source could not be read completely.');
   }
 }
