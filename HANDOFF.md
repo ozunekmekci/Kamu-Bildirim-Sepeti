@@ -1,8 +1,8 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-07 01:30 +03:00
-- **Status:** READY (Kapsama, Performans, Güvenlik paketi ve Worker `0a6d72b6` canlıda; iOS `v0.6.0 (8)` CI'da doğrulanıyor)
-- **Branch / HEAD:** `main` @ `5c100d8` (4 paralel geliştirme dalı birleştirildi; bu belge güncellemesi ayrı commit).
+- **Updated:** 2026-12-07 02:53 +03:00
+- **Status:** READY (sistematik düzeltme yerelde doğrulandı, canlı Worker için D1 0010 gerekiyor)
+- **Branch / HEAD:** Sistematik düzeltme commit'i, taban `338242c`, hedef `main`. Canlı Worker önceki sürümde.
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `0a6d72b6-e853-4b27-ac87-00dcf6684659`, Cron `*/5 * * * *`.
 - **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0009`.
 - **Verified Commands:**
@@ -12,6 +12,13 @@
   - `npm run sync:remote -- --dry-run --priority-only --pdf-limit=8 --ocr-limit=2`: `pdfEnrichedCount=8`, `positionsCount=447`, `reviewedCount=6`, `errorsCount=0`
   - Canlı Worker (`0a6d72b6`): `/api/health` 200 (`mode: "d1"`, `316` kayıt), `/api/announcements?status=acik` 200 (`29.049 B`, `withExcerpt: 0`, `s-maxage=60`), `/api/sync/status` 200 (`s-maxage=30`), `/` 200 (`173.467 B`)
   - Yerel öncelikli çalıştırıcı (`kbs-priority-source.service` @ `5c100d8`): 0 hata (`updated: 138`, `2.6s`)
+
+## Sistematik hata düzeltmesi
+
+- 7 Aralık hata raporundaki 11 bulgu ele alındı. Arama, kadro şartı kapsamı, eski aktarım sırası, resmî kimlikler ve PDF yeniden işleme düzeltildi. Kadro değişikliği olayı, alarm filtreleri ve iOS çevrimdışı kayıtlar ile son tarih sıralaması güncellendi.
+- `0010_listing_integrity.sql` yerel workerd D1'da geçti. Üç resmî Karayolları kaydı, kayıtlı ilerleme ve belge işaretleriyle korundu. Resmî PDF 10 pozisyon ve toplam 14 kontenjan üretti.
+- 465 test, lint, TypeScript, Next.js, Worker derlemesi, Chromium ve Wrangler dry-run geçti. iOS hedefi 0.6.1 (9). Sürüm paketi ve fiziksel cihaz kabulü ayrı kontrol edilir.
+- Canlı D1'da 0010 uygulanması ve Worker yayını bekliyor. [Güvenilirlik planı](docs/RELIABILITY_PLAN.md#uygulama-sırası-ve-kabul-ölçütleri)
 
 ## Current Goal
 
@@ -36,10 +43,10 @@ Kadro kapsaması, düşük gecikmeli API/önbellek, kimlik doğrulama koruması 
 
 ## Next Atomic Steps
 
-1. GitHub Actions `build-ios.yml` ile `v0.6.0 (8)` SideStore yayınının yeşil olduğunu doğrula ve fiziksel iPhone'da yerel hatırlatıcılar, tam profil ve şifre/e-posta akışını dene.
-2. Sürekli açık TR IP'li bağımsız çalıştırıcı sağlandığında 7 günlük kapsama ölçümünü başlat; yeni SBB/İŞKUR ilanlarında kadro bazlı `requirementsReviewed` oranını izle.
-3. Play App Signing sağlandığında `ANDROID_PLAY_CERT_SHA256` ile Android TWA doğrulamasını tamamla.
+1. Canlı Worker yayını için önce `0010_listing_integrity.sql` D1 migrasyonunu doğrula. Öncelikli kaynak çalıştırıcısını aynı revizyona al. Karayolları bağlantılarını ve arama sonucunu yayından sonra salt okunur kontrol et.
+2. SideStore 0.6.1 (9) CI sonucunu ve fiziksel iPhone'da uçak moduyla soğuk açılış, sıralama, yerel hatırlatıcı akışını doğrula.
+3. Bağımsız yedi günlük kaynak kapsama ölçümü ve Play App Signing doğrulaması açık.
 
 ## Copy-Paste Resume Prompt
 
-> Read `AGENTS.md`, `HANDOFF.md`, `docs/PROGRESS.md`, and `docs/ROADMAP.md`. Confirm `git status --short && git log -n 3 --oneline` and execute Next Atomic Step #1.
+> HANDOFF.md, AGENTS.md ve docs/PROGRESS.md dosyalarını oku. main revizyonunu doğrula. D1 0010 ve canlı Worker yayın durumundan devam et.

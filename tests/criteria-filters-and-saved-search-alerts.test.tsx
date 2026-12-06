@@ -442,6 +442,21 @@ describe('Saved-search email & Web Push alert dispatch with deduplication', () =
 });
 
 describe('UI: AnnouncementFeed criteria filters & AnnouncementDetailClient PDF criteria UI', () => {
+  it('renders authoritative search matches even when the response omits matched details', async () => {
+    const item = { ...enrichAnnouncementFromPdfText(buildEnrichedBozkoyAnnouncement(), BOZKOY_OCR_TEXT),
+      title: 'Benzersiz kadro arama sonucu', positions: undefined };
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.startsWith('/api/announcements?')) return new Response(JSON.stringify({ user: null }));
+      const q = new URL(url, 'https://example.test').searchParams.get('q');
+      return new Response(JSON.stringify({ items: q ? [item] : [], filtersApplied: true, total: q ? 1 : 0 }));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<AnnouncementFeed initialAnnouncements={[]} />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'yalnızca PDF metnindeki ibare' } });
+    expect(await screen.findByText(item.title)).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });

@@ -149,7 +149,7 @@ export async function readSupplementalSource(
     }
     const bodyHash = computeContentHash(items.map(({ id, title, sourceListedOn, deadlineAt }) => [id, title, sourceListedOn, deadlineAt]));
     return {
-      items,
+      items: items.map((item) => ({ ...item, lastSeenAt: checkedAt })),
       error: null,
       checkpoint: {
         ...checkpoint, bodyHash,

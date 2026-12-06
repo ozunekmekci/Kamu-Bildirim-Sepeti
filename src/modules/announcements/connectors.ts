@@ -1,5 +1,5 @@
 import { getIstanbulDay } from './application-status';
-import { canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
+import { DETAIL_PARSER_VERSION, canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
 import { readSupplementalSource, supplementalCheckDue, type RenderIlanPage } from './supplemental-sources';
 import { normalizeTrSearch, toTurkishUpper } from '@/lib/turkish';
 import {
@@ -549,7 +549,9 @@ export async function enrichKariyerKapisiDetail(
     typeof preview?.ilanMetni === 'string' ? preview.ilanMetni : ''
   );
 
-  const previewCriteria = extractCriteriaFromText(cleanPreviewText, baseAnnouncement.city);
+  const specialConditionsStart = cleanPreviewText.search(/(?:^|\n)\s*özel\s+şartlar/iu);
+  const commonText = specialConditionsStart < 0 ? '' : cleanPreviewText.slice(0, specialConditionsStart);
+  const commonCriteria = extractCriteriaFromText(commonText, baseAnnouncement.city);
   const positions: AnnouncementPosition[] = [];
   const allEvaluationSteps: NonNullable<KariyerAltilanRow['degerlemeAsamaList']> = [];
   const combinedPositionTexts: string[] = [];
@@ -600,7 +602,7 @@ export async function enrichKariyerKapisiDetail(
       extractPrimaryEducationLevel(cleanedAltText) ??
       posCriteria.educationLevels[0] ??
       null;
-    const ageLimits = [extractMaxAgeFromText(cleanedAltText), posCriteria.maxAge, previewCriteria.maxAge]
+    const ageLimits = [extractMaxAgeFromText(cleanedAltText), posCriteria.maxAge, commonCriteria.maxAge]
       .filter((age): age is number => typeof age === 'number');
     const maxAge = ageLimits.length > 0 ? Math.min(...ageLimits) : null;
     const requirementsSummary = (cleanedAltText || altTitle).slice(0, 320);
@@ -633,7 +635,7 @@ export async function enrichKariyerKapisiDetail(
         kpssScoreType: posCriteria.kpssScoreTypes[0] ?? null,
         minKpssScore: posCriteria.minKpssScore,
         maxAge,
-        militaryRequired: posCriteria.militaryRequired || previewCriteria.militaryRequired,
+        militaryRequired: posCriteria.militaryRequired || commonCriteria.militaryRequired,
         qualificationCodes: posCriteria.qualificationCodes,
         evaluationMethod,
         isInterviewFree: posClass.examType === 'kpss_only',
@@ -644,9 +646,9 @@ export async function enrichKariyerKapisiDetail(
           ...(cleanedAltText ? { evidence: [{ excerpt: cleanedAltText.slice(0, 320) }] } : {}),
           cities: [city],
           maxAge,
-          gender: posCriteria.gender ?? previewCriteria.gender,
-          certificates: [...new Set([...posCriteria.certificates, ...previewCriteria.certificates])],
-          driverLicenses: [...new Set([...posCriteria.driverLicenses, ...previewCriteria.driverLicenses])],
+          gender: posCriteria.gender ?? commonCriteria.gender,
+          militaryDefermentAccepted: posCriteria.militaryRequired
+            ? posCriteria.militaryDefermentAccepted : commonCriteria.militaryDefermentAccepted,
         },
       });
     }
@@ -757,9 +759,8 @@ export async function enrichKariyerKapisiDetail(
       ? 'enriched'
       : 'partial';
   const requirementsReviewed = enrichmentStatus === 'enriched' && Boolean(cleanPreviewText) &&
-    !hasReviewOnlyConditions(cleanPreviewText) &&
     (positions.length > 0
-      ? positions.some((position) => position.criteria?.requirementsReviewed)
+      ? !hasReviewOnlyConditions(commonText) && positions.some((position) => position.criteria?.requirementsReviewed)
       : canVerifyRequirements(textCriteria, cleanPreviewText));
 
   const summary = cleanPreviewText
@@ -781,7 +782,10 @@ export async function enrichKariyerKapisiDetail(
     positions,
     positionsCount: positions.length,
     criteria: {
+      detailParserVersion: DETAIL_PARSER_VERSION,
       requirementsReviewed,
+      militaryDefermentAccepted: textCriteria.militaryDefermentAccepted,
+      computerCourseAccepted: textCriteria.computerCourseAccepted,
       maxAge: extractMaxAgeFromText(cleanPreviewText),
       gender: textCriteria.gender,
       extractedTextExcerpt: cleanPreviewText.slice(0, 1600),

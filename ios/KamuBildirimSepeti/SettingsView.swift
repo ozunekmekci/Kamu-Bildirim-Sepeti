@@ -247,7 +247,7 @@ struct SettingsView: View {
                 return
             }
             localDeadlinesEnabled = true
-            if let cached = LocalCache.load(SavedResponse.self, key: "saved") {
+            if let cached = account.cachedSaved() {
                 await DeadlineNotifications.sync(entries: cached.items, enabled: true)
             }
             await account.refreshSavedIds()
@@ -289,9 +289,8 @@ struct SettingsView: View {
         defer { working = false }
         do {
             _ = try await account.portal.write(LogoutResponse.self, ["auth", "logout"], body: EmptyBody())
-            LocalCache.remove(key: "saved")
-            await DeadlineNotifications.clearAll()
             account.setUser(nil)
+            await DeadlineNotifications.clearAll()
         } catch { failure = Portal.message(for: error) }
     }
 }
@@ -912,9 +911,8 @@ struct DeleteAccountView: View {
                 failure = "Hesap silme tamamlanamadı. Tekrar deneyin."
                 return
             }
-            LocalCache.remove(key: "saved")
-            await DeadlineNotifications.clearAll()
             account.setUser(nil)
+            await DeadlineNotifications.clearAll()
             dismiss()
         } catch { failure = Portal.message(for: error) }
     }

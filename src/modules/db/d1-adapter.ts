@@ -1,3 +1,6 @@
+import { verifiedCanonicalId } from '@/modules/announcements/verified-aliases';
+import { DETAIL_PARSER_VERSION } from '@/modules/announcements/requirements-review';
+import { reviewedPositionRequirements } from '@/modules/announcements/position-requirements';
 import type { WatchPreferences } from '@/data/locations';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { getApplicationStatus, getIstanbulDay, withApplicationStatus } from '@/modules/announcements/application-status';
@@ -360,6 +363,9 @@ function safeParseCriteria(raw: unknown): AnnouncementCriteria {
         : [],
       summaryLines: Array.isArray(parsed.summaryLines) ? parsed.summaryLines : [],
     };
+    if (parsed.militaryDefermentAccepted === true) criteria.militaryDefermentAccepted = true;
+    if (parsed.computerCourseAccepted === true) criteria.computerCourseAccepted = true;
+    if (Number.isInteger(parsed.detailParserVersion)) criteria.detailParserVersion = parsed.detailParserVersion;
     if (Array.isArray(parsed.evidence)) {
       criteria.evidence = parsed.evidence.filter((entry) => entry && typeof entry.excerpt === 'string')
         .slice(0, 5).map(({ excerpt, url, page }) => ({
@@ -958,6 +964,11 @@ export class D1Adapter implements DatabaseAdapter {
       ))`);
       bindings.push(...deadlines, ...sourceUrls, ...sourceUrls);
     }
+    conditions.push(`NOT EXISTS (
+      SELECT 1 FROM verified_announcement_aliases alias
+      JOIN announcements canonical ON canonical.id = alias.canonical_id
+      WHERE alias.alias_id = announcements.id
+    )`);
     const filteredSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const statement = this.db.prepare(`SELECT * FROM announcements ${filteredSql} ORDER BY published_at DESC`);
     const res = await (bindings.length ? statement.bind(...bindings) : statement).all<Record<string, unknown>>();
@@ -1011,7 +1022,8 @@ export class D1Adapter implements DatabaseAdapter {
         .prepare(
           `SELECT id, source, status, notice_type, published_at, deadline_at,
              enrichment_status, is_demo,
-             json_extract(criteria_json, '$.requirementsReviewed') AS req_reviewed
+             json_extract(criteria_json, '$.requirementsReviewed') AS req_reviewed,
+             json_extract(criteria_json, '$.detailParserVersion') AS parser_version
            FROM announcements`,
         )
         .all<Record<string, unknown>>(),
@@ -1051,7 +1063,8 @@ export class D1Adapter implements DatabaseAdapter {
       );
 
       const isEnriched = String(row.enrichment_status ?? '') === 'enriched';
-      const hasReviewed = row.req_reviewed !== null && row.req_reviewed !== undefined;
+      const hasReviewed = row.req_reviewed === 1 ||
+        (row.req_reviewed === 0 && Number(row.parser_version) >= DETAIL_PARSER_VERSION);
       const positionsReviewed =
         source !== 'kariyer_kapisi' || !unreviewedKkPositions.has(id);
 
@@ -1069,7 +1082,11 @@ export class D1Adapter implements DatabaseAdapter {
       CASE WHEN NULLIF(notice_type, '') IS NULL THEN institution END AS institution,
       CASE WHEN NULLIF(notice_type, '') IS NULL THEN title END AS title,
       CASE WHEN NULLIF(notice_type, '') IS NULL THEN summary END AS summary
-      FROM announcements`).all<Record<string, unknown>>();
+      FROM announcements
+      WHERE NOT EXISTS (
+        SELECT 1 FROM verified_announcement_aliases alias JOIN announcements canonical ON canonical.id = alias.canonical_id
+        WHERE alias.alias_id = announcements.id
+      )`).all<Record<string, unknown>>();
     const live = rows.filter((row) => !isDemoAnnouncement({ id: String(row.id), isDemo: Boolean(Number(row.is_demo)) }));
     const today = getIstanbulDay();
     return (live.length > 0 ? live : rows).map((row) => {
@@ -1094,6 +1111,11 @@ export class D1Adapter implements DatabaseAdapter {
 
   async getAnnouncementById(id: string): Promise<Announcement | null> {
     await this.ensureSeeded();
+    const canonicalId = verifiedCanonicalId(id);
+    if (canonicalId !== id) {
+      const canonical = await this.getAnnouncementById(canonicalId);
+      if (canonical) return canonical;
+    }
     const row = await this.db
       .prepare('SELECT * FROM announcements WHERE id = ? LIMIT 1')
       .bind(id)
@@ -1146,7 +1168,7 @@ export class D1Adapter implements DatabaseAdapter {
             title, category, city, status, published_at, deadline_at,
             quota, summary, criteria_json, employment_type, notice_type, exam_type,
             organization_unit, apply_url, verified_sources_json, enrichment_status,
-            content_hash, source_listed_on, is_demo, cancellation_url
+            content_hash, source_listed_on, is_demo, cancellation_url, last_seen_at, position_requirements_snapshot
           FROM announcements WHERE ${clauses.join(' OR ')}`,
         )
         .bind(...params)
@@ -1180,6 +1202,9 @@ export class D1Adapter implements DatabaseAdapter {
     for (const item of items) {
       const existing = byId.get(item.id) ?? byExt.get(item.externalId);
       const targetId = existing ? existing.id : item.id;
+      const incomingSeenAt = item.lastSeenAt ?? null;
+      const existingSeenAt = existing?.row.last_seen_at;
+      if (incomingSeenAt && typeof existingSeenAt === 'string' && incomingSeenAt < existingSeenAt) continue;
       if (existing) {
         updated += 1;
       } else {
@@ -1247,10 +1272,17 @@ export class D1Adapter implements DatabaseAdapter {
       );
 
       if (!needsAnnouncementWrite && !needsPositionsWrite) {
+        if (incomingSeenAt && incomingSeenAt > String(existingSeenAt ?? '')) {
+          stmts.push(this.db.prepare(
+            "UPDATE announcements SET last_seen_at = ? WHERE id = ? AND COALESCE(last_seen_at, '') < ?",
+          ).bind(incomingSeenAt, targetId, incomingSeenAt));
+        }
         continue;
       }
+      const positionSnapshot = needsPositionsWrite && item.positions
+        ? reviewedPositionRequirements(item.positions) : null;
 
-      const parentStmt = needsAnnouncementWrite
+      const parentStmt = needsAnnouncementWrite || needsPositionsWrite
         ? this.db
             .prepare(
               `INSERT INTO announcements (
@@ -1259,8 +1291,8 @@ export class D1Adapter implements DatabaseAdapter {
                 quota, summary, criteria_json, created_at, updated_at,
                 employment_type, notice_type, exam_type, organization_unit,
                 apply_url, verified_sources_json, enrichment_status,
-                content_hash, last_seen_at, is_demo, source_listed_on
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                content_hash, last_seen_at, is_demo, source_listed_on, position_requirements_snapshot
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT(id) DO UPDATE SET
                 source = excluded.source,
                 source_name = excluded.source_name,
@@ -1334,9 +1366,12 @@ export class D1Adapter implements DatabaseAdapter {
                   ELSE excluded.enrichment_status
                 END,
                 content_hash = excluded.content_hash,
-                last_seen_at = MAX(COALESCE(announcements.last_seen_at, ''), excluded.last_seen_at),
+                last_seen_at = COALESCE(excluded.last_seen_at, announcements.last_seen_at),
                 source_listed_on = COALESCE(excluded.source_listed_on, announcements.source_listed_on),
-                is_demo = excluded.is_demo`,
+                is_demo = excluded.is_demo,
+                position_requirements_snapshot = COALESCE(excluded.position_requirements_snapshot, announcements.position_requirements_snapshot)
+              WHERE excluded.last_seen_at IS NULL OR announcements.last_seen_at IS NULL
+                OR excluded.last_seen_at >= announcements.last_seen_at`,
             )
             .bind(
               targetId,
@@ -1364,17 +1399,22 @@ export class D1Adapter implements DatabaseAdapter {
               verifiedSourcesJson,
               incomingEnrichment,
               contentHash,
-              item.lastSeenAt ?? now,
+              incomingSeenAt,
               isDemoInt,
               sourceListedOn,
+              positionSnapshot,
               todayDate,
             )
         : null;
 
       if (needsPositionsWrite && item.positions) {
         await this.runBatched(stmts.splice(0));
-        const posStmts = this.positionStatements(targetId, item.positions);
-        await this.db.batch(parentStmt ? [parentStmt, ...posStmts] : posStmts);
+        const posStmts = this.positionStatements(targetId, item.positions, incomingSeenAt);
+        const initialize = existing && existing.row.position_requirements_snapshot == null
+          ? [this.db.prepare(
+            'UPDATE announcements SET position_requirements_snapshot = ? WHERE id = ? AND position_requirements_snapshot IS NULL',
+          ).bind(reviewedPositionRequirements(existingPositionsMap[targetId] ?? []), targetId)] : [];
+        await this.db.batch([...initialize, ...(parentStmt ? [parentStmt] : []), ...posStmts]);
       } else if (parentStmt) {
         stmts.push(parentStmt);
       }
@@ -1396,10 +1436,13 @@ export class D1Adapter implements DatabaseAdapter {
   private positionStatements(
     announcementId: string,
     positions: AnnouncementPosition[],
+    observedAt: string | null = null,
   ): D1PreparedStatementLike[] {
+    const current = 'EXISTS (SELECT 1 FROM announcements WHERE id = ? AND last_seen_at = ?)';
+    const guard = observedAt ? [announcementId, observedAt] : [];
     const deleteStmt = this.db
-      .prepare('DELETE FROM announcement_positions WHERE announcement_id = ?')
-      .bind(announcementId);
+      .prepare('DELETE FROM announcement_positions WHERE announcement_id = ?' + (observedAt ? ' AND ' + current : ''))
+      .bind(announcementId, ...guard);
 
     const insertStmts = positions.map((pos) =>
       this.db
@@ -1409,7 +1452,7 @@ export class D1Adapter implements DatabaseAdapter {
             education_level, kpss_score_type, min_kpss_score, max_age,
             military_required, qualification_codes_json, evaluation_method,
             is_interview_free, requirements_summary, criteria_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${observedAt ? ' WHERE ' + current : ''}`,
         )
         .bind(
           pos.id,
@@ -1429,6 +1472,7 @@ export class D1Adapter implements DatabaseAdapter {
           pos.isInterviewFree ? 1 : 0,
           pos.requirementsSummary ?? '',
           pos.criteria ? JSON.stringify(pos.criteria) : null,
+          ...guard,
         ),
     );
 
@@ -1654,6 +1698,7 @@ export class D1Adapter implements DatabaseAdapter {
        AND ((COALESCE(a.notice_type, 'ilan') = 'ilan' AND a.status IN ('acik', 'yaklasan') AND a.deadline_at >= ?
          AND (a.enrichment_status != 'enriched'
            OR json_extract(a.criteria_json, '$.requirementsReviewed') IS NULL
+           OR COALESCE(json_extract(a.criteria_json, '$.detailParserVersion'), 0) < ?
            OR EXISTS (SELECT 1 FROM announcement_positions p WHERE p.announcement_id = a.id
              AND json_extract(p.criteria_json, '$.requirementsReviewed') IS NULL)
            OR (COALESCE(a.last_detail_review_at, '') < ? AND EXISTS
@@ -1661,7 +1706,7 @@ export class D1Adapter implements DatabaseAdapter {
          OR (a.notice_type IN ('iptal', 'duzeltme', 'sonuc') AND a.enrichment_status != 'enriched'
            AND COALESCE(a.source_listed_on, a.published_at) >= ?))
        ORDER BY a.last_detail_attempt_at, a.published_at DESC, a.id LIMIT ?`,
-    ).bind(source, cutoff, today, reviewBefore, noticeAfter, limit).all<Record<string, unknown>>();
+    ).bind(source, cutoff, today, DETAIL_PARSER_VERSION, reviewBefore, noticeAfter, limit).all<Record<string, unknown>>();
     return results.map((row) => mapAnnouncementRow(row, today));
   }
 

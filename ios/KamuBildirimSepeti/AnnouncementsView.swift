@@ -140,7 +140,10 @@ struct FeedView: View {
         guard let items = feed?.items else { return nil }
         switch sort {
         case .deadline:
-            return items
+            return items.map { ($0, $0.deadlineDay ?? .distantFuture) }.sorted {
+                if $0.1 != $1.1 { return $0.1 < $1.1 }
+                return $0.0.id < $1.0.id
+            }.map { $0.0 }
         case .newest:
             return items.sorted {
                 if $0.publishedAt != $1.publishedAt {
@@ -1080,9 +1083,7 @@ struct SavedView: View {
         }
         .task(id: account.savedChanges) {
             if account.user != nil {
-                if savedResponse == nil, let cached = LocalCache.load(SavedResponse.self, key: "saved") {
-                    savedResponse = cached
-                }
+                savedResponse = account.cachedSaved()
                 await load()
             } else {
                 savedResponse = nil
@@ -1173,7 +1174,7 @@ struct SavedView: View {
                   let index = savedResponse?.items.firstIndex(where: { $0.id == id }) else { return }
             savedResponse?.items[index].applicationProgress = result.applicationProgress
             if let savedResponse {
-                LocalCache.save(savedResponse, key: "saved")
+                account.cacheSaved(savedResponse)
                 let enabled = UserDefaults.standard.bool(forKey: "kbs.localDeadlineNotifications")
                 await DeadlineNotifications.sync(entries: savedResponse.items, enabled: enabled)
             }
@@ -1184,11 +1185,13 @@ struct SavedView: View {
 
     private func load() async {
         failure = nil
+        guard let email = account.user?.email else { return }
         do {
             let response = try await account.portal.read(SavedResponse.self, ["saved"])
             try Task.checkCancellation()
+            guard email == account.user?.email else { return }
             savedResponse = response
-            LocalCache.save(response, key: "saved")
+            account.cacheSaved(response)
             let enabled = UserDefaults.standard.bool(forKey: "kbs.localDeadlineNotifications")
             await DeadlineNotifications.sync(entries: response.items, enabled: enabled)
         } catch { if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) } }

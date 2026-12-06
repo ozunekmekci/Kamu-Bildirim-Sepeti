@@ -554,7 +554,8 @@ export function extractCriteriaFromText(text: string, city: string): Announcemen
   const driverLicenses = extractDriverLicenses(text);
 
   const certificates: string[] = [];
-  if (qualificationCodes.includes('6225') || norm.includes('bilgisayar sertifika')) {
+  const computerCourseAccepted = /\bbilgisayar (?:dersi|dersini)\b/.test(norm) && /\btranskript\b/.test(norm);
+  if (qualificationCodes.includes('6225') || norm.includes('bilgisayar sertifika') || computerCourseAccepted) {
     certificates.push('6225');
   }
   if (norm.includes('5188') || norm.includes('ozel guvenlik kimlik')) {
@@ -569,7 +570,9 @@ export function extractCriteriaFromText(text: string, city: string): Announcemen
     certificates.push(`YDS-${ydsMatch[1].toUpperCase()}`);
   }
 
-  const militaryRequired =
+  const militaryDefermentAccepted = text.split(/[.!?]+/).some((sentence) =>
+    /\basker(?:lik|ligini).{0,105}\b(?:tecilli|tecil edilmis|ertelenmis)\b/.test(normalizeTrSearch(sentence)));
+  const militaryRequired = militaryDefermentAccepted ||
     norm.includes('askerlik ile ilisigi') ||
     norm.includes('askerlikle ilisigi') ||
     norm.includes('askerlik gorevini tamamlamis') ||
@@ -613,6 +616,8 @@ export function extractCriteriaFromText(text: string, city: string): Announcemen
     minKpssScore,
     cities: city ? [city] : ['TÜRKİYE GENELİ'],
     militaryRequired,
+    ...(militaryDefermentAccepted ? { militaryDefermentAccepted } : {}),
+    ...(computerCourseAccepted ? { computerCourseAccepted } : {}),
     driverLicenses,
     certificates,
     qualificationCodes,

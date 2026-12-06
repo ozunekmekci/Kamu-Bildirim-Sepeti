@@ -1,3 +1,4 @@
+import { verifiedCanonicalId } from './verified-aliases';
 import { normalizeTrSearch, toTurkishUpper } from '@/lib/turkish';
 import {
   Announcement,
@@ -1091,7 +1092,8 @@ function utcDayFromIso(iso: string): number | null {
 }
 
 function areSameDedupeGroup(a: Announcement, b: Announcement): boolean {
-  if (a.id === b.id) return true;
+  if (verifiedCanonicalId(a.id) === verifiedCanonicalId(b.id)) return true;
+  if (a.source === b.source) return false;
   if ((a.noticeType ?? 'ilan') !== (b.noticeType ?? 'ilan')) return false;
   const instA = normalizeInstitutionFingerprint(a.institution);
   const instB = normalizeInstitutionFingerprint(b.institution);

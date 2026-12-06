@@ -4,6 +4,14 @@
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Sistematik hata düzeltmesi
+
+- 7 Aralık incelemesindeki 11 bulgunun uygulama değişiklikleri hazır. Arama sunucu sonucunu koruyor. Kariyer Kapısı özel şartları kendi kadrosuna bağlıyor. Tecil, bilgisayar dersi transkripti ve inceleme gerektiren arazi şartı ayrı değerlendiriliyor.
+- Karayolları örneğinde PDF ayrıştırıcı 10 satır ve toplam 14 kontenjan çıkardı. Ayrı Kariyer Kapısı kimlikleri korunuyor. Doğrulanmış üç Karayolları kaydı için `0010_listing_integrity.sql` resmî bağlantıları, kayıtlı ilan durumunu ve belge işaretlerini birleştirir.
+- D1 ve bellek eski gözlemi reddeder. Kadroya özel doğrulanmış şart değişikliği üst ilan özeti aynı kalsa da kayıt ve bildirim izine girer. Eski ayrıştırıcı sürümü detay işine yeniden alınır. Yeni ilan ve kayıtlı arama bildirimleri takip başlangıcını ve kayıtlı durumu denetler.
+- iOS 0.6.1 (9) çevrimdışı soğuk açılışta hesaba özel önbelleği kullanır ve son başvuru tarihine göre sıralar. Fiziksel cihaz kabulü açık.
+- Yerel workerd D1 provası 0001–0010 migrasyonlarını, mevcut izleme verisinin aktarımını, eski paket tekrarı, kadro olayı, gönderim tekilleştirme ve yeniden kuyruğa alma akışlarını doğruladı. Canlı Worker için 0010 migrasyonu yayından önce uygulanmalı.
+
 ## Kapsama, Performans, Güvenlik ve iOS v0.6.0 (Tamamlandı)
 
 - **PDF Eşleştirme Kapsaması (`requirements-review.ts`, `pdf-criteria.ts`):** Standart 657 DMK ve başvuru belgesi kalıplarını (`ikametgâh belgesi`, `SGK hizmet dökümü`, `deneyim şartı aranmaz`, `görevini devamlı yapmasına engel... sağlık kurulu`) ayıklayıp gerçek özel şartları koruyan filtre, kapsanan unvan temizleyici ve 25 satıra kadar çok kadrolu PDF satır tarayıcısı eklendi; `sync:remote --dry-run --priority-only --pdf-limit=8 --ocr-limit=2` provasında 8 PDF'ten 6'sı `requirementsReviewed: true` oldu (`447` kadro, `0` hata).

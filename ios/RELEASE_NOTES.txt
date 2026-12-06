@@ -1,4 +1,3 @@
-Kayıtlı ilanlar için son 3 gün, son 1 gün ve son başvuru günü yerel hatırlatmaları.
-Açılışta yerel önbellekten anında ilan ve kayıtlı ilan gösterimi.
-Bölüm, askerlik, ehliyet, sertifika ve nitelik kodları ile tam profil düzenleme.
-Parola sıfırlama, e-posta doğrulama ve kayıtlı arama alarmları yönetimi.
+0.6.1
+
+Kayıtlı ilanlar çevrimdışı açılışta hesaba özel önbellekten okunur. İlan akışı son başvuru gününe göre sıralanır.

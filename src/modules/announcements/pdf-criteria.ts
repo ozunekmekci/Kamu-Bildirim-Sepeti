@@ -1,5 +1,5 @@
 import { isFollowupNotice, officialReferences } from './followup';
-import { canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
+import { DETAIL_PARSER_VERSION, canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
 import { normalizeTrSearch } from '@/lib/turkish';
 import { extractCriteriaFromText, extractQuota } from './parsers';
 import {
@@ -53,6 +53,7 @@ const KNOWN_POSITION_TITLES: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /\bsosyal\s+[çc]al[ıi][şs]mac[ıi]\b/i, label: 'Sosyal Çalışmacı' },
   { pattern: /\bveteriner\s+hekim\b/i, label: 'Veteriner Hekim' },
   { pattern: /\bprogramc[ıi]\b/i, label: 'Programcı' },
+  { pattern: /\bin[şs]aat\s+teknikeri\b/i, label: 'İnşaat Teknikeri' },
   { pattern: /\btekniker\b/i, label: 'Tekniker' },
   { pattern: /\bteknisyen\b/i, label: 'Teknisyen' },
   { pattern: /\b[şs]of[öo]r\b/i, label: 'Şoför' },
@@ -306,9 +307,29 @@ function scanMultiPositionTable(
     sourceLine: string;
     windowText: string;
     lineIndices: number[];
+    locations?: Array<{ city: string; quota: number }>;
   }
 
   const rawRows: RawRow[] = [];
+  const headings = lines.flatMap((line, index) => {
+    const title = matchMostSpecificTitleOnLine(line);
+    return title && /^nitelik ve ozel sartlar\b/.test(normalizeTrSearch(lines[index + 1] ?? ''))
+      ? [{ title, index }] : [];
+  });
+  const detailedRows = headings.flatMap(({ title, index }, offset): RawRow[] => {
+    const end = headings[offset + 1]?.index ?? lines.length;
+    const block = lines.slice(index + 2, end);
+    const table = block.findIndex((line) => /^birimi kisi$/.test(normalizeTrSearch(line)));
+    if (table < 0) return [];
+    const locations = block.slice(table + 1).flatMap((line) => {
+      const match = line.match(/\(([^()]+)\)\s+(\d{1,4})$/);
+      return match && Number(match[2]) > 0
+        ? [{ city: match[1].toLocaleUpperCase('tr-TR'), quota: Number(match[2]) }] : [];
+    });
+    if (!locations.length) return [];
+    return [{ title, sourceLine: lines[index], windowText: block.slice(0, table).join('\n'),
+      lineIndices: block.map((_, i) => index + i + 2).concat(index, index + 1), locations }];
+  });
   let i = 0;
   while (i < lines.length) {
     const title = matchMostSpecificTitleOnLine(lines[i]);
@@ -352,7 +373,7 @@ function scanMultiPositionTable(
     i = lineIndices[lineIndices.length - 1] + 1;
   }
 
-  const candidateRows = rawRows.filter((row) => {
+  const candidateRows = detailedRows.length >= 2 && detailedRows.length === headings.length ? detailedRows : rawRows.filter((row) => {
     const isHeadline =
       /\bal[ıi]m\s+ilan[ıi]\b/i.test(row.sourceLine) &&
       !/[|\t]|\b(?:adet|adedi|kontenjan)\b/i.test(row.sourceLine);
@@ -380,12 +401,19 @@ function scanMultiPositionTable(
   const seenKeys = new Set<string>();
 
   for (const row of candidateRows) {
-    const rawRowCriteria = extractCriteriaFromText(row.windowText, resolvedCity);
+    const detailedSection = row.locations !== undefined;
+    const scopedText = detailedSection && /\bburo personeli\b/.test(normalizeTrSearch(row.title))
+      ? row.windowText + '\n' + generalHeaderText.split('\n').filter((line) =>
+        /\bburo personeli\b.*\bbilgisayar\b/.test(normalizeTrSearch(line))).join('\n')
+      : row.windowText;
+    const rawRowCriteria = extractCriteriaFromText(scopedText, resolvedCity);
     const rowCriteria: AnnouncementCriteria = {
       ...rawRowCriteria,
       minKpssScore: rawRowCriteria.minKpssScore ?? unambiguousGlobalMinScore,
       maxAge: rawRowCriteria.maxAge ?? generalCriteria.maxAge ?? null,
       militaryRequired: rawRowCriteria.militaryRequired || generalCriteria.militaryRequired,
+      militaryDefermentAccepted: rawRowCriteria.militaryRequired
+        ? rawRowCriteria.militaryDefermentAccepted : generalCriteria.militaryDefermentAccepted,
       gender: rawRowCriteria.gender ?? generalCriteria.gender ?? null,
     };
     rowCriteria.requirementsReviewed = canVerifyRequirements(rowCriteria, row.windowText);
@@ -401,14 +429,14 @@ function scanMultiPositionTable(
         ? rowCriteria.cities[0]
         : resolvedCity;
 
-    built.push({
+    for (const location of row.locations ?? [{ city: rowCity, quota: extractRowQuota(row.windowText) }]) built.push({
       id: `${baseAnnouncement.id}-pos-${built.length + 1}`,
       announcementId: baseAnnouncement.id,
       title: row.title,
       unvan: row.title,
-      city: rowCity,
+      city: location.city,
       district: null,
-      quota: extractRowQuota(row.windowText),
+      quota: location.quota,
       educationLevel,
       kpssScoreType,
       minKpssScore: rowCriteria.minKpssScore,
@@ -418,11 +446,11 @@ function scanMultiPositionTable(
       evaluationMethod: evaluationMethodForExamType(examType),
       isInterviewFree: examType === 'kpss_only',
       requirementsSummary: buildPositionRequirementsSummary(rowCriteria),
-      criteria: rowCriteria,
+      criteria: { ...rowCriteria, cities: [location.city] },
     });
   }
 
-  const coalesced = coalesceSameTitlePositions(built)
+  const coalesced = (detailedRows.length >= 2 && detailedRows.length === headings.length ? built : coalesceSameTitlePositions(built))
     .slice(0, MAX_TABLE_POSITIONS)
     .map((pos, idx) => ({
       ...pos,
@@ -688,8 +716,9 @@ export function enrichAnnouncementFromPdfText(
       : mergedMinKpssScore
     : mergedMinKpssScore;
 
+  const commonHeader = generalHeaderText.split(/(?:^|\n)özel\s+şartlar\s*(?::|\n|$)/iu)[0];
   const requirementsReviewed = hasMultiPositionTable
-    ? !hasReviewOnlyConditions(generalHeaderText) &&
+    ? !hasReviewOnlyConditions(commonHeader) &&
       scannedTablePositions.some((p) => p.criteria?.requirementsReviewed === true)
     : distinctTitles.length === 1 &&
       pdfCriteria.educationLevels.length <= 1 &&
@@ -706,6 +735,9 @@ export function enrichAnnouncementFromPdfText(
   }).slice(0, 5);
   const mergedCriteria: AnnouncementCriteria = {
     evidence,
+    detailParserVersion: DETAIL_PARSER_VERSION,
+    militaryDefermentAccepted: pdfCriteria.militaryDefermentAccepted,
+    computerCourseAccepted: pdfCriteria.computerCourseAccepted,
     requirementsReviewed,
     educationLevels: mergedEducationLevels,
     kpssScoreTypes: mergedKpssScoreTypes,
@@ -734,47 +766,48 @@ export function enrichAnnouncementFromPdfText(
     ? [...baseAnnouncement.positions]
     : [];
 
-  if (positions.length === 0) {
-    if (hasMultiPositionTable) {
-      positions = scannedTablePositions;
-    } else {
-      const primaryTitle = detectPrimaryPositionTitle(
-        baseAnnouncement.title,
-        cleanedText,
-        distinctTitles,
-      );
-      const hasStructuredCriteria =
-        mergedEducationLevels.length > 0 ||
-        mergedKpssScoreTypes.length > 0 ||
-        resolvedMergedMinKpssScore !== null ||
-        mergedDepartments.length > 0 ||
-        mergedDriverLicenses.length > 0 ||
-        mergedMaxAge !== null ||
-        resolvedQuota !== null;
+  const canReplacePdfPositions = (baseAnnouncement.source === 'iskur' || baseAnnouncement.source === 'sbb') &&
+    scannedTablePositions.every(({ quota }) => quota !== null) &&
+    (baseAnnouncement.quota === null || totalScannedQuota === baseAnnouncement.quota);
+  if (hasMultiPositionTable && (positions.length === 0 || canReplacePdfPositions)) {
+    positions = scannedTablePositions;
+  } else if (positions.length === 0) {
+    const primaryTitle = detectPrimaryPositionTitle(
+      baseAnnouncement.title,
+      cleanedText,
+      distinctTitles,
+    );
+    const hasStructuredCriteria =
+      mergedEducationLevels.length > 0 ||
+      mergedKpssScoreTypes.length > 0 ||
+      resolvedMergedMinKpssScore !== null ||
+      mergedDepartments.length > 0 ||
+      mergedDriverLicenses.length > 0 ||
+      mergedMaxAge !== null ||
+      resolvedQuota !== null;
 
-      if (primaryTitle && hasStructuredCriteria) {
-        positions = [
-          {
-            id: `${baseAnnouncement.id}-pos-1`,
-            announcementId: baseAnnouncement.id,
-            title: primaryTitle,
-            unvan: primaryTitle,
-            city: resolvedCity,
-            district: null,
-            quota: resolvedQuota,
-            educationLevel: mergedEducationLevels[0] ?? null,
-            kpssScoreType: mergedKpssScoreTypes[0] ?? null,
-            minKpssScore: resolvedMergedMinKpssScore,
-            maxAge: mergedMaxAge,
-            militaryRequired: mergedCriteria.militaryRequired,
-            qualificationCodes: [...mergedQualificationCodes],
-            evaluationMethod: evaluationMethodForExamType(examType),
-            isInterviewFree: examType === 'kpss_only',
-            requirementsSummary: buildPositionRequirementsSummary(mergedCriteria),
-            criteria: mergedCriteria,
-          },
-        ];
-      }
+    if (primaryTitle && hasStructuredCriteria) {
+      positions = [
+        {
+          id: `${baseAnnouncement.id}-pos-1`,
+          announcementId: baseAnnouncement.id,
+          title: primaryTitle,
+          unvan: primaryTitle,
+          city: resolvedCity,
+          district: null,
+          quota: resolvedQuota,
+          educationLevel: mergedEducationLevels[0] ?? null,
+          kpssScoreType: mergedKpssScoreTypes[0] ?? null,
+          minKpssScore: resolvedMergedMinKpssScore,
+          maxAge: mergedMaxAge,
+          militaryRequired: mergedCriteria.militaryRequired,
+          qualificationCodes: [...mergedQualificationCodes],
+          evaluationMethod: evaluationMethodForExamType(examType),
+          isInterviewFree: examType === 'kpss_only',
+          requirementsSummary: buildPositionRequirementsSummary(mergedCriteria),
+          criteria: mergedCriteria,
+        },
+      ];
     }
   }
 

@@ -245,6 +245,7 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       items,
+      filtersApplied: true,
       total: allItems.length,
       openTotal: facets.statuses.acik,
       upcomingTotal: facets.statuses.yaklasan,

@@ -1067,7 +1067,7 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
     });
   });
 
-  it('skips unchanged announcement and position writes in D1Adapter.upsertAnnouncements', async () => {
+  it('only advances observation time for unchanged announcements in D1Adapter.upsertAnnouncements', async () => {
     const position: AnnouncementPosition = {
       id: 'pos-skip-1',
       announcementId: 'kk-skip-1',
@@ -1195,7 +1195,8 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
       persistPositions: true,
     });
     expect(second.updated).toBe(1);
-    expect(writeSqls).toEqual([]);
+    expect(writeSqls).toHaveLength(1);
+    expect(writeSqls[0]).toContain('SET last_seen_at = ?');
 
     await d1.upsertAnnouncements([{ ...item, quota: 20 }], { persistPositions: true });
     expect(writeSqls.some((sql) => sql.startsWith('INSERT INTO announcements'))).toBe(true);
@@ -1291,6 +1292,7 @@ print(json.dumps({"ok": True, "tables": sorted(tables)}))
         enrichment_status: 'enriched',
         is_demo: 0,
         req_reviewed: 0,
+        parser_version: 2,
       },
       {
         id: 'kk-unreviewed-pos',

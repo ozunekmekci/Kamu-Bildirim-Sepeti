@@ -208,7 +208,7 @@ export function filterAnnouncements(
   });
 }
 
-const SAVED_VALID_STATUSES = new Set(['acik', 'kapali', 'hepsi']);
+const SAVED_VALID_STATUSES = new Set(['acik', 'yaklasan', 'kapali', 'hepsi']);
 const SAVED_VALID_CATEGORIES = new Set(['atama', 'personel_alimi', 'gorevlendirme', 'hepsi']);
 const SAVED_VALID_SOURCES = new Set([
   'kariyer_kapisi',

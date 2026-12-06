@@ -1,3 +1,6 @@
+import { DETAIL_PARSER_VERSION } from '@/modules/announcements/requirements-review';
+import { verifiedCanonicalId } from '@/modules/announcements/verified-aliases';
+import { reviewedPositionRequirements } from '@/modules/announcements/position-requirements';
 import { resolveOfficialLink } from '@/modules/announcements/official-link';
 import { getApplicationStatus, getIstanbulDay, withApplicationStatus } from '@/modules/announcements/application-status';
 import { filterAnnouncements } from '@/modules/announcements/filters';
@@ -50,8 +53,8 @@ function hasValidDeadline(item: Announcement): boolean {
 }
 
 function criteriaSnapshot(item: Announcement): string {
-  const { summaryLines, extractedTextExcerpt, evidence, ...criteria } = item.criteria;
-  void [summaryLines, extractedTextExcerpt, evidence];
+  const { summaryLines, extractedTextExcerpt, evidence, detailParserVersion, ...criteria } = item.criteria;
+  void [summaryLines, extractedTextExcerpt, evidence, detailParserVersion];
   return JSON.stringify(criteria);
 }
 
@@ -407,7 +410,8 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       ? all.filter((item) => !isDemoAnnouncement(item))
       : all;
 
-    return filterAnnouncements(candidates, filter).sort((a, b) =>
+    return filterAnnouncements(candidates.filter(({ id }) =>
+      verifiedCanonicalId(id) === id || !this.announcements.has(verifiedCanonicalId(id))), filter).sort((a, b) =>
       b.publishedAt.localeCompare(a.publishedAt),
     );
   }
@@ -424,7 +428,8 @@ export class MemoryDbAdapter implements DatabaseAdapter {
         positions.every((position) => position.criteria?.requirementsReviewed !== undefined);
       if (
         (item.enrichmentStatus === 'enriched' &&
-          item.criteria.requirementsReviewed !== undefined &&
+          (item.criteria.requirementsReviewed === true ||
+            (item.criteria.requirementsReviewed === false && (item.criteria.detailParserVersion ?? 0) >= DETAIL_PARSER_VERSION)) &&
           positionsReviewed) ||
         item.status === 'kapali'
       ) {
@@ -448,6 +453,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
   }
 
   async getAnnouncementById(id: string): Promise<Announcement | null> {
+    if (this.announcements.has(verifiedCanonicalId(id))) id = verifiedCanonicalId(id);
     const found = this.announcements.get(id);
     if (!found) return null;
     const cloned = withApplicationStatus(cloneAnnouncement(found));
@@ -473,6 +479,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
             (a) => a.externalId === item.externalId,
           );
       if (existingByExt) {
+        if (item.lastSeenAt && existingByExt.lastSeenAt && item.lastSeenAt < existingByExt.lastSeenAt) continue;
         const preserveEnriched =
           existingByExt.enrichmentStatus === 'enriched' &&
           (item.enrichmentStatus ?? 'pending') !== 'enriched';
@@ -513,6 +520,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
           status: cloned.status === 'yaklasan' ? 'acik' : cloned.status,
           id: existingByExt.id,
           firstIngestedAt: existingByExt.firstIngestedAt,
+          lastSeenAt: cloned.lastSeenAt ?? existingByExt.lastSeenAt,
           sourceListedOn: cloned.sourceListedOn ?? existingByExt.sourceListedOn,
           cancellationUrl: existingByExt.cancellationUrl,
           ...(existingByExt.cancellationUrl ? { status: 'kapali' } : {}),
@@ -533,6 +541,16 @@ export class MemoryDbAdapter implements DatabaseAdapter {
             const before = existingByExt.criteria.minKpssScore;
             const after = current.criteria.minKpssScore;
             store('requirements', before == null ? null : String(before), after == null ? null : String(after));
+          } else if (current.sourceUrl === existingByExt.sourceUrl && current.criteria.requirementsReviewed &&
+                     existingByExt.criteria.requirementsReviewed && options?.persistPositions && item.positions) {
+            const before = JSON.parse(reviewedPositionRequirements(this.positionsByAnnouncement.get(current.id) ?? []));
+            const after = JSON.parse(reviewedPositionRequirements(item.positions));
+            const changed = Object.keys(before).find((id) => after[id]?.title === before[id].title &&
+              after[id]?.city === before[id].city && JSON.stringify(before[id]) !== JSON.stringify(after[id]));
+            if (changed) {
+              store('requirements', before[changed].minKpssScore?.toString() ?? null,
+                after[changed].minKpssScore?.toString() ?? null);
+            }
           }
         }
         updated += 1;
@@ -694,6 +712,7 @@ export class MemoryDbAdapter implements DatabaseAdapter {
       }
       return withApplicationStatus(item, today).status !== 'kapali' && item.deadlineAt >= today && (
         item.enrichmentStatus !== 'enriched' || item.criteria.requirementsReviewed === undefined ||
+        (item.criteria.detailParserVersion ?? 0) < DETAIL_PARSER_VERSION ||
         (this.positionsByAnnouncement.get(item.id) ?? []).some((pos) => pos.criteria?.requirementsReviewed === undefined) ||
         (saved.has(item.id) && (this.detailReviews.get(item.id) ?? '') < reviewBefore)
       );

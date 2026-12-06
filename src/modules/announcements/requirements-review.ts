@@ -1,6 +1,8 @@
 import { normalizeTrSearch } from '@/lib/turkish';
 import type { AnnouncementCriteria } from './types';
 
+export const DETAIL_PARSER_VERSION = 2;
+
 function foldTrPreservePunctuation(text: string): string {
   if (!text) return '';
   return text
@@ -38,7 +40,7 @@ function stripReviewBoilerplate(text: string): string {
 
 export function hasReviewOnlyConditions(text: string): boolean {
   const normalized = normalizeTrSearch(stripReviewBoilerplate(text));
-  return /\b(ikamet|tecrube(?:si|li)?|deneyim(?:i|li)?|engelli|engellilik|hukumlu|boy sart|boyunda|kilo|vardiyali|silahli|yabanci dil|akademik|ales|yokdil|tezli|saglik kurulu|sgk hizmet|ozel guvenlik kimlik)\b/.test(normalized);
+  return /\b(ikamet|tecrube(?:si|li)?|deneyim(?:i|li)?|engelli|engellilik|hukumlu|boy sart|boyunda|kilo|vardiyali|silahli|yabanci dil|akademik|ales|yokdil|tezli|saglik kurulu|sgk hizmet|ozel guvenlik kimlik|seyahate|seyahat engeli|arazide calisma(?:ya|k|yi)?)\b/.test(normalized);
 }
 
 export function canVerifyRequirements(criteria: AnnouncementCriteria, officialText: string): boolean {

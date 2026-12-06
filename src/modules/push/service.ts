@@ -5,7 +5,7 @@ import { getUserBillingState } from '@/modules/billing';
 import type { DatabaseAdapter, PushSubscriptionRecord } from '@/modules/db/types';
 import { generateId } from '@/modules/identity/crypto';
 import { alertDeliveryId, attemptAlertDelivery, getAlertReason, getAlertText,
-  isAlertCandidate } from '@/modules/tracking/announcement-alerts';
+  ingestedAfter, isAlertCandidate } from '@/modules/tracking/announcement-alerts';
 import {
   createVapidAuthHeader,
   DEFAULT_VAPID_TTL_SECONDS,
@@ -371,7 +371,8 @@ export async function dispatchPushForNewAnnouncements(
     const searches = (await db.listSavedSearches(user.id)).filter((search) => search.notifyPush);
     for (const item of candidates) {
       const match = getAlertReason(item, prefs, profile, searches);
-      const namedMatches = namedProfiles.flatMap((candidate) => {
+      const activeProfiles = ingestedAfter(item, prefs.updatedAt) ? namedProfiles : [];
+      const namedMatches = activeProfiles.flatMap((candidate) => {
         const evaluation = evaluateAnnouncementMatch(candidate.profile, item);
         return evaluation.eligible ? [candidate.name] : [];
       });
@@ -381,6 +382,7 @@ export async function dispatchPushForNewAnnouncements(
       const { body, officialUrl } = getAlertText(item, reason);
       const title = match?.searchName ? 'Kamu Bildirim Sepeti: ' + match.searchName : 'Kamu Bildirim Sepeti: Yeni İlan';
       for (const sub of subscriptions) {
+        if (!ingestedAfter(item, sub.createdAt)) continue;
         const key = { userId: user.id, announcementId: item.id, channel: 'push' as const, destinationId: sub.id };
         let gone = false;
         const delivered = await attemptAlertDelivery(db, key, referenceDate, async () => {

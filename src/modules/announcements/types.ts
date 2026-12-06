@@ -83,6 +83,9 @@ export interface QualificationEvidence {
 }
 
 export interface AnnouncementCriteria {
+  detailParserVersion?: number;
+  militaryDefermentAccepted?: boolean;
+  computerCourseAccepted?: boolean;
   requirementsReviewed?: boolean;
   educationLevels: ('lisans' | 'onlisans' | 'ortaogretim')[];
   kpssScoreTypes: ('P3' | 'P93' | 'P94')[];

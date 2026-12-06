@@ -187,6 +187,7 @@ export function AnnouncementFeed({
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialAnnouncements);
   const [loadingFeed, setLoadingFeed] = useState<boolean>(initialAnnouncements.length === 0);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [appliedFilterKey, setAppliedFilterKey] = useState<string | null>(null);
   const [limitApplied, setLimitApplied] = useState<number | null>(null);
   const [totalAvailable, setTotalAvailable] = useState<number>(initialAnnouncements.length);
   const [freshness, setFreshness] = useState<FeedFreshness | null>(null);
@@ -256,6 +257,7 @@ export function AnnouncementFeed({
         announcements?: Announcement[];
         total?: number;
         limited?: boolean;
+        filtersApplied?: boolean;
         limit?: number | null;
         limitApplied?: number | null;
         openTotal?: number;
@@ -278,6 +280,7 @@ export function AnnouncementFeed({
       if (annData) {
         const list = annData.items ?? annData.announcements ?? [];
         if (list.length > 0 || initialAnnouncements.length === 0) {
+          setAppliedFilterKey(null);
           setAnnouncements(list);
           setTotalAvailable(annData.total ?? list.length);
           const effectiveLimit =
@@ -579,12 +582,15 @@ export function AnnouncementFeed({
     return val;
   }, [kpssScoreInput]);
 
+  const filterKey = JSON.stringify([activeTab, query.trim(), category, source, city,
+    taxonomyTab, interviewFreeOnly, educationLevel, kpssScoreType, parsedMaxKpssScore, driverLicense]);
+
   useEffect(() => {
     if (!didInitFilterSyncRef.current) {
       didInitFilterSyncRef.current = true;
       return;
     }
-    if (limitApplied === null || activeTab === 'matched') {
+    if (activeTab === 'matched') {
       return;
     }
 
@@ -633,6 +639,7 @@ export function AnnouncementFeed({
         .then((data) => {
           if (!data || controller.signal.aborted) return;
           const list = data.items ?? data.announcements ?? [];
+          setAppliedFilterKey(data.filtersApplied ? filterKey : null);
           setAnnouncements(list);
           setTotalAvailable(data.total ?? list.length);
           if (data.freshness) {
@@ -666,7 +673,7 @@ export function AnnouncementFeed({
       controller.abort();
     };
   }, [
-    limitApplied,
+    filterKey,
     activeTab,
     query,
     category,
@@ -682,6 +689,7 @@ export function AnnouncementFeed({
 
   const filteredList = useMemo(() => {
     if (activeTab === 'matched') return [];
+    if (appliedFilterKey === filterKey) return announcements;
     const base = filterAnnouncements(announcements, {
       status: activeTab,
       category,
@@ -702,6 +710,8 @@ export function AnnouncementFeed({
     }
     return filtered;
   }, [
+    appliedFilterKey,
+    filterKey,
     announcements,
     activeTab,
     category,

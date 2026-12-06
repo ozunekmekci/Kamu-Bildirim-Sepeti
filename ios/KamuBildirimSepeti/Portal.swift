@@ -210,7 +210,7 @@ enum TurkishDepartments {
     }
 }
 
-struct AccountUser: Decodable {
+struct AccountUser: Codable {
     let email: String
     let fullName: String?
     let plan: String?
@@ -655,6 +655,8 @@ struct Announcement: Codable, Identifiable {
         formatter.dateFormat = "d MMM"
         return formatter
     }()
+
+    var deadlineDay: Date? { Self.parseDay(deadlineAt) }
 
     private static func parseDay(_ raw: String) -> Date? {
         let prefix = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10))

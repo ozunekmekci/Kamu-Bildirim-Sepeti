@@ -85,29 +85,49 @@ final class AccountStore: ObservableObject {
     let portal = Portal()
 
     var savedCount: Int { savedIds.count }
+    var savedCacheKey: String? { user.map { "saved-" + $0.email } }
+
+    func cachedSaved() -> SavedResponse? {
+        savedCacheKey.flatMap { LocalCache.load(SavedResponse.self, key: $0) }
+    }
+
+    func cacheSaved(_ response: SavedResponse) {
+        if let savedCacheKey { LocalCache.save(response, key: savedCacheKey) }
+    }
+
+    private func clearOfflineAccount() {
+        if let cached = LocalCache.load(AccountUser.self, key: "offline-account") {
+            LocalCache.remove(key: "saved-" + cached.email)
+        }
+        LocalCache.remove(key: "offline-account")
+        LocalCache.remove(key: "saved")
+    }
 
     func refresh() async {
         do {
             let state = try await portal.read(SessionResponse.self, ["auth", "me"])
-            user = state.user
-            if state.user != nil {
-                await refreshSavedIds()
-            } else {
-                savedIds = []
-                LocalCache.remove(key: "saved")
-                await DeadlineNotifications.clearAll()
+            setUser(state.user)
+        } catch let error as URLError where error.code != .cancelled {
+            if user == nil,
+               let cached = LocalCache.load(AccountUser.self, key: "offline-account") {
+                user = cached
+                if let response = cachedSaved() {
+                    savedIds = Set(response.savedIds ?? response.items.map(\.id))
+                }
+                updateSaved()
             }
-        } catch { /* A transient connection error preserves the current session. */ }
+        } catch { /* Keep the current state for cancelled requests and server errors. */ }
     }
 
     func refreshSavedIds() async {
-        guard user != nil else {
+        guard let email = user?.email else {
             savedIds = []
             return
         }
         do {
             let response = try await portal.read(SavedResponse.self, ["saved"])
-            LocalCache.save(response, key: "saved")
+            guard email == user?.email else { return }
+            cacheSaved(response)
             let ids = response.savedIds ?? response.items.map(\.id)
             savedIds = Set(ids)
             let enabled = UserDefaults.standard.bool(forKey: "kbs.localDeadlineNotifications")
@@ -116,12 +136,17 @@ final class AccountStore: ObservableObject {
     }
 
     func setUser(_ user: AccountUser?) {
+        if LocalCache.load(AccountUser.self, key: "offline-account")?.email != user?.email {
+            clearOfflineAccount()
+            savedIds = []
+        }
         self.user = user
         if user == nil {
             savedIds = []
-            LocalCache.remove(key: "saved")
+            clearOfflineAccount()
             Task { await DeadlineNotifications.clearAll() }
-        } else {
+        } else if let user {
+            LocalCache.save(user, key: "offline-account")
             Task { await refreshSavedIds() }
         }
         updateSaved()

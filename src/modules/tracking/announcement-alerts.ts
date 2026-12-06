@@ -26,13 +26,19 @@ export async function listAlertCandidates(db: DatabaseAdapter, now = new Date())
   return announcements.filter((item) => isAlertCandidate(item, now));
 }
 
+export function ingestedAfter(announcement: Announcement, startedAt: string): boolean {
+  const ingested = Date.parse(announcement.firstIngestedAt ?? '');
+  const started = Date.parse(startedAt);
+  return !Number.isFinite(ingested) || !Number.isFinite(started) || ingested >= started;
+}
+
 export function getAlertReason(
   announcement: Announcement,
   prefs: NotificationPreferences,
   profile: UserProfile | null,
   searches: SavedSearchRecord[],
 ): { reason: string; searchId?: string; searchName?: string } | null {
-  if (prefs.instantNewAnnouncements) {
+  if (prefs.instantNewAnnouncements && ingestedAfter(announcement, prefs.updatedAt)) {
     const needsProfile = prefs.onlyMatchingProfile || Boolean(profile?.watchPreferences);
     if (!needsProfile) return { reason: 'Yeni ilan bildirimi tercihiniz' };
     if (profile) {
@@ -44,7 +50,8 @@ export function getAlertReason(
     }
   }
 
-  const search = searches.find(({ filters }) => matchesSavedSearchFilters(announcement, filters));
+  const search = searches.find(({ filters, createdAt }) =>
+    ingestedAfter(announcement, createdAt) && matchesSavedSearchFilters(announcement, filters));
   return search ? {
     reason: 'Kayıtlı aramanızla eşleşti (' + search.name + ')',
     searchId: search.id,

@@ -225,16 +225,18 @@ function evaluateDriverLicenses(
 }
 
 function evaluateCertificates(
-  requiredCerts: string[],
+  criteria: Announcement['criteria'],
   profile: MatchingProfileInput,
   matchedReasons: string[],
   missingReasons: string[],
 ): void {
+  const requiredCerts = criteria.certificates;
   if (requiredCerts.length === 0) return;
   const missingCerts: string[] = [];
   const matchedCerts: string[] = [];
   for (const cert of requiredCerts) {
-    if (hasCertificate(profile, cert)) {
+    if (hasCertificate(profile, cert) || (cert === '6225' && criteria.computerCourseAccepted &&
+        hasCertificate(profile, 'Bilgisayar dersi transkripti'))) {
       matchedCerts.push(cert);
     } else {
       missingCerts.push(cert);
@@ -487,11 +489,12 @@ function evaluateSinglePosition(
   if (position.militaryRequired || (position.criteria && criteria.militaryRequired)) {
     if (!profile.militaryStatus) {
       unknownReasons.push('Askerlik durumu profilde belirtilmemiş');
-    } else if (profile.militaryStatus === 'yapildi' || profile.militaryStatus === 'muaf') {
+    } else if (profile.militaryStatus === 'yapildi' || profile.militaryStatus === 'muaf' ||
+        (profile.militaryStatus === 'tecilli' && criteria.militaryDefermentAccepted)) {
       matchedReasons.push('Askerlik şartı sağlanıyor');
     } else {
       missingReasons.push(
-        'Askerlik şartı sağlanmıyor (yapılmış veya muaf olma şartı aranıyor)',
+        'Askerlik durumu ilanın şartını karşılamıyor.',
       );
     }
   }
@@ -507,7 +510,7 @@ function evaluateSinglePosition(
   );
 
   evaluateCertificates(
-    criteria.certificates,
+    criteria,
     profile,
     matchedReasons,
     missingReasons,
@@ -738,11 +741,12 @@ export function evaluateAnnouncementMatch(
   if (criteria.militaryRequired) {
     if (!profile.militaryStatus) {
       unknownReasons.push('Askerlik durumu profilde belirtilmemiş');
-    } else if (profile.militaryStatus === 'yapildi' || profile.militaryStatus === 'muaf') {
+    } else if (profile.militaryStatus === 'yapildi' || profile.militaryStatus === 'muaf' ||
+        (profile.militaryStatus === 'tecilli' && criteria.militaryDefermentAccepted)) {
       matchedReasons.push('Askerlik şartı sağlanıyor');
     } else {
       missingReasons.push(
-        'Askerlik şartı sağlanmıyor (yapılmış veya muaf olma şartı aranıyor)',
+        'Askerlik durumu ilanın şartını karşılamıyor.',
       );
     }
   }
@@ -757,7 +761,7 @@ export function evaluateAnnouncementMatch(
 
   // 6. Certificates
   evaluateCertificates(
-    criteria.certificates,
+    criteria,
     profile,
     matchedReasons,
     missingReasons,
