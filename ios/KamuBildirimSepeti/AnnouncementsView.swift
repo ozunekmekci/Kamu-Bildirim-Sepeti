@@ -9,7 +9,7 @@ enum FeedFilter: String, CaseIterable {
         case .open: "Açık"
         case .upcoming: "Yaklaşan"
         case .closed: "Kapalı"
-        case .all: "Tümü"
+        case .all: "Son eklenen"
         }
     }
 }
@@ -22,7 +22,7 @@ enum FeedSort: String, CaseIterable {
     var title: String {
         switch self {
         case .deadline: "Son başvuru yaklaşan"
-        case .newest: "En yeni"
+        case .newest: "Son eklenenler"
         case .quota: "Kontenjan (yüksekten)"
         }
     }
@@ -30,11 +30,15 @@ enum FeedSort: String, CaseIterable {
 
 struct FeedView: View {
     @EnvironmentObject private var account: AccountStore
+    @Environment(\.scenePhase) private var scenePhase
     var onOpenSettings: () -> Void = {}
 
     @State private var filter: FeedFilter
     @State private var source: String
     @State private var employmentType = "hepsi"
+    @State private var educationLevel = "hepsi"
+    @State private var kpssScoreType = "hepsi"
+    @State private var driverLicense = "hepsi"
     @State private var selectedCity = ""
     @State private var interviewFreeOnly: Bool
     @State private var sort: FeedSort = .deadline
@@ -42,6 +46,7 @@ struct FeedView: View {
     @State private var showingCityPicker = false
     @State private var showingSaveSearch = false
     @State private var feed: FeedResponse?
+    @State private var lastRevision: String?
     @State private var failure: String?
     @State private var actionError: String?
 
@@ -75,9 +80,40 @@ struct FeedView: View {
         ("askeri_guvenlik", "Askerî & Kolluk")
     ]
 
+    private let educationLevels: [(String, String)] = [
+        ("hepsi", "Tüm öğrenim düzeyleri"),
+        ("lisans", "Lisans"),
+        ("onlisans", "Ön lisans"),
+        ("ortaogretim", "Ortaöğretim")
+    ]
+
+    private let kpssScoreTypes: [(String, String)] = [
+        ("hepsi", "Tüm puan türleri"),
+        ("P3", "KPSS P3"),
+        ("P93", "KPSS P93"),
+        ("P94", "KPSS P94")
+    ]
+
+    private let driverLicenses: [(String, String)] = [
+        ("hepsi", "Ehliyet fark etmez"),
+        ("B", "B sınıfı"),
+        ("C", "C sınıfı"),
+        ("D", "D sınıfı"),
+        ("E", "E sınıfı"),
+        ("A", "A sınıfı"),
+        ("A2", "A2 sınıfı")
+    ]
+
+    private var usesNewestServerSort: Bool {
+        filter == .all || sort == .newest
+    }
+
     private var hasSecondaryFilter: Bool {
         source != "hepsi"
             || employmentType != "hepsi"
+            || educationLevel != "hepsi"
+            || kpssScoreType != "hepsi"
+            || driverLicense != "hepsi"
             || !selectedCity.isEmpty
             || interviewFreeOnly
             || sort != .deadline
@@ -91,8 +127,12 @@ struct FeedView: View {
         filter == .open
             && source == "hepsi"
             && employmentType == "hepsi"
+            && educationLevel == "hepsi"
+            && kpssScoreType == "hepsi"
+            && driverLicense == "hepsi"
             && selectedCity.isEmpty
             && !interviewFreeOnly
+            && sort == .deadline
             && search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -102,9 +142,12 @@ struct FeedView: View {
             q: trimmedQuery.isEmpty ? nil : trimmedQuery,
             city: selectedCity.isEmpty ? nil : selectedCity,
             source: source == "hepsi" ? nil : source,
-            status: filter.rawValue,
+            status: filter == .all ? nil : filter.rawValue,
             employmentType: employmentType == "hepsi" ? nil : employmentType,
-            examType: interviewFreeOnly ? "kpss_only" : nil
+            examType: interviewFreeOnly ? "kpss_only" : nil,
+            educationLevel: educationLevel == "hepsi" ? nil : educationLevel,
+            kpssScoreType: kpssScoreType == "hepsi" ? nil : kpssScoreType,
+            driverLicense: driverLicense == "hepsi" ? nil : driverLicense
         )
     }
 
@@ -119,6 +162,11 @@ struct FeedView: View {
         if employmentType != "hepsi", let label = employmentTypes.first(where: { $0.0 == employmentType })?.1 {
             parts.append(label)
         }
+        if educationLevel != "hepsi", let label = educationLevels.first(where: { $0.0 == educationLevel })?.1 {
+            parts.append(label)
+        }
+        if kpssScoreType != "hepsi" { parts.append(kpssScoreType) }
+        if driverLicense != "hepsi" { parts.append("\(driverLicense) ehliyet") }
         if interviewFreeOnly { parts.append("Mülakatsız") }
         let combined = parts.joined(separator: ", ")
         return combined.isEmpty ? "Kayıtlı arama" : String(combined.prefix(120))
@@ -129,28 +177,49 @@ struct FeedView: View {
             filter.rawValue,
             source,
             employmentType,
+            educationLevel,
+            kpssScoreType,
+            driverLicense,
             selectedCity,
             interviewFreeOnly ? "1" : "0",
+            usesNewestServerSort ? "newest" : "default",
             search,
             account.user?.email ?? ""
         ].joined(separator: "|")
     }
 
+    private var livePollKey: String {
+        "\(scenePhase == .active ? "1" : "0")|\(queryTaskKey)"
+    }
+
     private var sortedItems: [Announcement]? {
         guard let items = feed?.items else { return nil }
+        if sort == .newest || (filter == .all && sort == .deadline) {
+            return items.sorted {
+                if $0.newestSortKey != $1.newestSortKey {
+                    return $0.newestSortKey > $1.newestSortKey
+                }
+                if $0.publishedAt != $1.publishedAt {
+                    return $0.publishedAt > $1.publishedAt
+                }
+                return $0.id < $1.id
+            }
+        }
         switch sort {
         case .deadline:
+            if filter == .upcoming {
+                return items.sorted {
+                    if $0.publishedAt != $1.publishedAt { return $0.publishedAt < $1.publishedAt }
+                    if $0.deadlineAt != $1.deadlineAt { return $0.deadlineAt < $1.deadlineAt }
+                    return $0.id < $1.id
+                }
+            }
             return items.map { ($0, $0.deadlineDay ?? .distantFuture) }.sorted {
                 if $0.1 != $1.1 { return $0.1 < $1.1 }
                 return $0.0.id < $1.0.id
             }.map { $0.0 }
         case .newest:
-            return items.sorted {
-                if $0.publishedAt != $1.publishedAt {
-                    return $0.publishedAt > $1.publishedAt
-                }
-                return $0.deadlineAt < $1.deadlineAt
-            }
+            return items
         case .quota:
             return items.sorted {
                 let q0 = $0.quota ?? 0
@@ -162,10 +231,16 @@ struct FeedView: View {
     }
 
     private var activeSummaryHeader: String {
+        let base: String
         if let total = feed?.total {
-            return "\(total) ilan"
+            base = "\(total) ilan"
+        } else {
+            base = filter.title
         }
-        return filter.title
+        if let checked = Portal.formatIstanbulTimestamp(feed?.freshness?.lastCheckedAt, timeOnly: true) {
+            return "\(base) · Kontrol \(checked)"
+        }
+        return base
     }
 
     var body: some View {
@@ -186,6 +261,15 @@ struct FeedView: View {
                             }
                             if employmentType != "hepsi", let label = employmentTypes.first(where: { $0.0 == employmentType })?.1 {
                                 ActiveFilterChip(label: label) { employmentType = "hepsi" }
+                            }
+                            if educationLevel != "hepsi", let label = educationLevels.first(where: { $0.0 == educationLevel })?.1 {
+                                ActiveFilterChip(label: label) { educationLevel = "hepsi" }
+                            }
+                            if kpssScoreType != "hepsi" {
+                                ActiveFilterChip(label: "KPSS \(kpssScoreType)") { kpssScoreType = "hepsi" }
+                            }
+                            if driverLicense != "hepsi" {
+                                ActiveFilterChip(label: "\(driverLicense) ehliyet") { driverLicense = "hepsi" }
                             }
                             if !selectedCity.isEmpty {
                                 ActiveFilterChip(label: selectedCity) { selectedCity = "" }
@@ -309,6 +393,15 @@ struct FeedView: View {
                     Picker("Kategori", selection: $employmentType) {
                         ForEach(employmentTypes, id: \.0) { Text($0.1).tag($0.0) }
                     }
+                    Picker("Öğrenim düzeyi", selection: $educationLevel) {
+                        ForEach(educationLevels, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                    Picker("KPSS puan türü", selection: $kpssScoreType) {
+                        ForEach(kpssScoreTypes, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                    Picker("Ehliyet", selection: $driverLicense) {
+                        ForEach(driverLicenses, id: \.0) { Text($0.1).tag($0.0) }
+                    }
                     Button {
                         showingCityPicker = true
                     } label: {
@@ -358,6 +451,17 @@ struct FeedView: View {
             }
             if !Task.isCancelled { await load() }
         }
+        .task(id: livePollKey) {
+            guard scenePhase == .active else { return }
+            if lastRevision != nil {
+                await checkForRevisionUpdate()
+            }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                if Task.isCancelled { break }
+                await checkForRevisionUpdate()
+            }
+        }
         .alert(
             "Kayıtlı ilanlar",
             isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })
@@ -369,6 +473,9 @@ struct FeedView: View {
     private func resetSecondaryFilters() {
         source = "hepsi"
         employmentType = "hepsi"
+        educationLevel = "hepsi"
+        kpssScoreType = "hepsi"
+        driverLicense = "hepsi"
         selectedCity = ""
         interviewFreeOnly = false
         sort = .deadline
@@ -387,19 +494,50 @@ struct FeedView: View {
         }
     }
 
-    private func load() async {
-        failure = nil
+    private func checkForRevisionUpdate() async {
+        do {
+            let probe = try await account.portal.read(
+                RevisionResponse.self,
+                ["announcements"],
+                query: [URLQueryItem(name: "revisionOnly", value: "1")]
+            )
+            try Task.checkCancellation()
+            guard !probe.revision.isEmpty else { return }
+            if let current = lastRevision, current == probe.revision {
+                return
+            }
+            await load(background: true)
+        } catch {
+            // Keep visible announcements intact on transient background poll failure.
+        }
+    }
+
+    private func load(background: Bool = false) async {
+        if !background { failure = nil }
         if feed == nil && isDefaultOpenFeed,
            let cached = LocalCache.load(FeedResponse.self, key: "feed-open") {
             feed = cached
+            if lastRevision == nil { lastRevision = cached.revision }
         }
         var query = [
             URLQueryItem(name: "status", value: filter.rawValue),
             URLQueryItem(name: "source", value: source),
             URLQueryItem(name: "q", value: search.trimmingCharacters(in: .whitespacesAndNewlines))
         ]
+        if usesNewestServerSort {
+            query.append(URLQueryItem(name: "sort", value: "newest"))
+        }
         if employmentType != "hepsi" {
             query.append(URLQueryItem(name: "employmentType", value: employmentType))
+        }
+        if educationLevel != "hepsi" {
+            query.append(URLQueryItem(name: "educationLevel", value: educationLevel))
+        }
+        if kpssScoreType != "hepsi" {
+            query.append(URLQueryItem(name: "kpssScoreType", value: kpssScoreType))
+        }
+        if driverLicense != "hepsi" {
+            query.append(URLQueryItem(name: "driverLicense", value: driverLicense))
         }
         if !selectedCity.isEmpty {
             query.append(URLQueryItem(name: "city", value: selectedCity))
@@ -411,11 +549,17 @@ struct FeedView: View {
             let response = try await account.portal.read(FeedResponse.self, ["announcements"], query: query)
             try Task.checkCancellation()
             feed = response
+            if let revision = response.revision, !revision.isEmpty {
+                lastRevision = revision
+            }
+            failure = nil
             if isDefaultOpenFeed {
                 LocalCache.save(response, key: "feed-open")
             }
         } catch {
-            if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) }
+            if !background && !Task.isCancelled && !Portal.isCancelled(error) {
+                failure = Portal.message(for: error)
+            }
         }
     }
 }
@@ -649,6 +793,7 @@ struct AnnouncementRow: View {
 
     private var hasTags: Bool {
         announcement.isCorrection
+            || announcement.verifiedSourceCount > 1
             || announcement.quota != nil
             || announcement.isInterviewFree
             || announcement.kpssScoreBadge != nil
@@ -689,6 +834,9 @@ struct AnnouncementRow: View {
                 TagFlow(spacing: 6) {
                     if announcement.isCorrection {
                         TagChip(text: "Düzeltme", tint: .orange)
+                    }
+                    if announcement.verifiedSourceCount > 1 {
+                        TagChip(text: "\(announcement.verifiedSourceCount) kaynak", tint: .teal)
                     }
                     if let quota = announcement.quota, quota > 0 {
                         TagChip(text: "\(quota.formatted()) kadro", tint: .secondary)
@@ -791,6 +939,16 @@ struct AnnouncementDetail: View {
                         }
                         if let maxAge = item.criteria?.maxAge {
                             LabeledContent("Üst yaş sınırı", value: "\(maxAge)").monospacedDigit()
+                        }
+                        if let departments = item.criteria?.departments, !departments.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("İlgili bölümler")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(departments.joined(separator: ", "))
+                                    .font(.subheadline)
+                            }
+                            .padding(.vertical, 2)
                         }
                         if item.criteria?.requirementsReviewed == false {
                             Label("Bazı şartlar inceleme bekliyor", systemImage: "doc.text.magnifyingglass")
@@ -899,6 +1057,23 @@ struct AnnouncementDetail: View {
                                 Label(link.label, systemImage: "arrow.up.right.square")
                             }
                         }
+                        if let sources = item.verifiedSources, sources.count > 1 {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label("Çoklu resmî kaynak doğrulaması (\(sources.count))", systemImage: "checkmark.shield")
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(.green)
+                                ForEach(sources) { ref in
+                                    if let url = ref.safeURL {
+                                        Link(destination: url) {
+                                            Label(ref.displayName, systemImage: "arrow.up.right.square")
+                                                .font(.subheadline)
+                                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
                         if item.isSbbPortalFallback {
                             Button {
                                 UIPasteboard.general.string = item.institution
@@ -916,6 +1091,7 @@ struct AnnouncementDetail: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .refreshable { await load() }
             } else if let loadError {
                 LoadingFailure(message: loadError) { Task { await load() } }
             } else {
@@ -1268,8 +1444,10 @@ private struct ApplicationChecklistView: View {
 
 struct MatchedAnnouncementsView: View {
     @EnvironmentObject private var account: AccountStore
+    @Environment(\.scenePhase) private var scenePhase
     var candidateSlot = 1
     @State private var response: MatchedResponse?
+    @State private var lastRevision: String?
     @State private var failure: String?
 
     var body: some View {
@@ -1332,17 +1510,60 @@ struct MatchedAnnouncementsView: View {
             }
         }
         .task { await load() }
+        .task(id: "\(scenePhase == .active ? "1" : "0")|\(candidateSlot)") {
+            guard scenePhase == .active else { return }
+            if lastRevision != nil {
+                await checkMatchedRevision()
+            }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                if Task.isCancelled { break }
+                await checkMatchedRevision()
+            }
+        }
     }
 
-    private func load() async {
-        failure = nil
+    private func checkMatchedRevision() async {
+        do {
+            let probe = try await account.portal.read(
+                RevisionResponse.self,
+                ["announcements"],
+                query: [URLQueryItem(name: "revisionOnly", value: "1")]
+            )
+            try Task.checkCancellation()
+            guard !probe.revision.isEmpty else { return }
+            if let current = lastRevision, current == probe.revision {
+                return
+            }
+            lastRevision = probe.revision
+            if response != nil {
+                await load(background: true)
+            }
+        } catch {
+            // Preserve current matches on transient background poll failure.
+        }
+    }
+
+    private func load(background: Bool = false) async {
+        if !background { failure = nil }
         do {
             let result = try await account.portal.read(MatchedResponse.self, ["announcements", "matched"],
                 query: [URLQueryItem(name: "candidate", value: String(candidateSlot))])
             try Task.checkCancellation()
             response = result
+            failure = nil
+            if lastRevision == nil {
+                let probe = try? await account.portal.read(
+                    RevisionResponse.self,
+                    ["announcements"],
+                    query: [URLQueryItem(name: "revisionOnly", value: "1")]
+                )
+                if let rev = probe?.revision, !rev.isEmpty { lastRevision = rev }
+            }
         } catch {
-            if !Task.isCancelled && !Portal.isCancelled(error) { failure = Portal.message(for: error) }
+            if !background && !Task.isCancelled && !Portal.isCancelled(error) {
+                failure = Portal.message(for: error)
+            }
         }
     }
 }

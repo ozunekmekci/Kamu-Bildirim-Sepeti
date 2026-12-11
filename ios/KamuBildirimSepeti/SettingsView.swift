@@ -32,8 +32,8 @@ struct SettingsView: View {
     ]
 
     private var appVersionLabel: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.0"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "8"
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.2"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "10"
         return "\(short) (\(build))"
     }
 
@@ -803,33 +803,73 @@ struct SourceHealthView: View {
     @State private var status: SyncStatusResponse?
     @State private var failure: String?
 
+    private func formatTransfer(_ ms: Int) -> String {
+        if ms < 1000 { return "\(ms) ms" }
+        let seconds = Double(ms) / 1000.0
+        return "\(seconds.formatted(.number.precision(.fractionLength(1)))) sn"
+    }
+
     var body: some View {
         List {
             if let summary = status?.liveSummary {
                 Section("Canlı ilan havuzu") {
+                    if let coverage = status?.coverageStatus {
+                        let allCurrent = coverage == "current"
+                        Label(
+                            allCurrent ? "Tüm 6 resmî kaynak güncel" : "Kısmi kapsama uyarısı",
+                            systemImage: allCurrent ? "checkmark.shield.fill" : "exclamationmark.triangle.fill"
+                        )
+                        .foregroundStyle(allCurrent ? .green : .orange)
+                        .font(.subheadline.weight(.medium))
+                    }
                     LabeledContent("Açık ilan", value: summary.openCount.formatted()).monospacedDigit()
                     LabeledContent("Toplam kayıt", value: summary.totalCount.formatted()).monospacedDigit()
+                    LabeledContent("Öncelikli kontrol", value: "SBB & KK 1 dk")
                 }
             }
 
             if let checkpoints = status?.checkpoints, !checkpoints.isEmpty {
-                Section("Resmî kaynaklar") {
+                Section("Resmî kaynaklar (\(checkpoints.count))") {
                     ForEach(checkpoints) { cp in
+                        let health = status?.sourceHealth?.first(where: { $0.source == cp.source })
+                        let isHealthy = health?.isCurrent ?? (cp.lastError == nil)
+                        let statusText = health?.statusLabel ?? (cp.lastError == nil ? "Sağlıklı" : "Uyarı")
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(cp.displayName).font(.headline)
                                 Spacer()
                                 Label(
-                                    cp.lastError == nil ? "Sağlıklı" : "Uyarı",
-                                    systemImage: cp.lastError == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                                    statusText,
+                                    systemImage: isHealthy ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
                                 )
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(cp.lastError == nil ? .green : .orange)
+                                .foregroundStyle(isHealthy ? .green : .orange)
                             }
-                            Text("Aktif ilan: \(cp.activeCount)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
+                            let openCount = cp.openPrimaryCount ?? cp.activeCount
+                            if let scanned = cp.latestScannedCount {
+                                Text("Açık ilan: \(openCount) · Son tarama: \(scanned)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            } else {
+                                Text("Açık ilan: \(openCount)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                            if let ingestTime = Portal.formatIstanbulTimestamp(cp.lastSuccessfulIngestAt) {
+                                let transferPart = cp.lastTransferMs.map { " · \(formatTransfer($0))" } ?? ""
+                                Text("Son tam aktarım: \(ingestTime)\(transferPart)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                            if let age = health?.ageMinutes, age > 0, !isHealthy {
+                                Text("Son başarılı aktarımdan beri \(age) dk geçti")
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                                    .monospacedDigit()
+                            }
                             if let err = cp.lastError, !err.isEmpty {
                                 Text(err)
                                     .font(.caption)

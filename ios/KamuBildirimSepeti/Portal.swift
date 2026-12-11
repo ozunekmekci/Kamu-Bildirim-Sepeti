@@ -41,6 +41,7 @@ struct Portal {
         var request = URLRequest(url: components.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
@@ -68,6 +69,26 @@ struct Portal {
     static func message(for error: Error) -> String {
         if let error = error as? PortalError { return error.message }
         return "Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
+    }
+
+    static func parseISODate(_ raw: String?) -> Date? {
+        guard let raw, !raw.isEmpty else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let parsed = fractional.date(from: raw) { return parsed }
+        let standard = ISO8601DateFormatter()
+        standard.formatOptions = [.withInternetDateTime]
+        return standard.date(from: raw)
+    }
+
+    static func formatIstanbulTimestamp(_ raw: String?, timeOnly: Bool = false) -> String? {
+        guard let date = parseISODate(raw) else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "tr_TR")
+        formatter.timeZone = TimeZone(identifier: "Europe/Istanbul") ?? .current
+        formatter.dateFormat = timeOnly ? "HH:mm" : "dd.MM.yyyy HH:mm"
+        return formatter.string(from: date)
     }
 }
 
@@ -263,7 +284,16 @@ struct SaveResponse: Decodable { let saved: SavedReceipt }
 struct SavedReceipt: Decodable { let announcementId: String }
 struct RemoveResponse: Decodable { let removed: Bool }
 
+struct RevisionResponse: Decodable {
+    let revision: String
+}
+
+struct FeedFreshness: Codable {
+    let lastCheckedAt: String?
+}
+
 struct FeedResponse: Codable {
+    let revision: String?
     let items: [Announcement]
     let total: Int?
     let openTotal: Int?
@@ -271,6 +301,7 @@ struct FeedResponse: Codable {
     let closedTotal: Int?
     let limited: Bool?
     let limit: Int?
+    let freshness: FeedFreshness?
 }
 
 struct SavedResponse: Codable {
@@ -493,12 +524,23 @@ struct SavedSearchFilters: Codable, Equatable {
     var department: String?
 
     var summaryText: String {
+        let eduLabel: String? = {
+            switch educationLevel {
+            case "lisans": return "Lisans"
+            case "onlisans": return "Ön lisans"
+            case "ortaogretim": return "Ortaöğretim"
+            default: return educationLevel
+            }
+        }()
         let parts = [
             q,
             city,
-            source,
+            source.map { SourceCheckpointItem.label(for: $0) },
             employmentType,
             examType == "kpss_only" ? "Mülakatsız" : examType,
+            eduLabel,
+            kpssScoreType,
+            driverLicense.map { "\($0) ehliyet" },
             status
         ].compactMap { value -> String? in
             guard let value, !value.isEmpty else { return nil }
@@ -573,16 +615,47 @@ struct LiveSummary: Decodable {
     let openCount: Int
     let totalCount: Int
 }
+struct SourceHealthItem: Decodable, Identifiable {
+    let source: String
+    let limitMinutes: Int
+    let mode: String
+    let retryAt: String?
+    let ageMinutes: Int?
+    let status: String
+
+    var id: String { source }
+    var isCurrent: Bool { status == "current" }
+    var statusLabel: String {
+        switch mode {
+        case "rate_limited": return "Hız sınırı"
+        case "rss": return "RSS yedeği"
+        default:
+            switch status {
+            case "current": return "Sağlıklı"
+            case "stale": return "Gecikmeli"
+            case "error": return "Uyarı"
+            default: return "Doğrulanmadı"
+            }
+        }
+    }
+}
 struct SourceCheckpointItem: Decodable, Identifiable {
     let source: String
     let lastCheckedAt: String
     let lastSuccessfulFetchAt: String?
     let lastSuccessfulIngestAt: String?
+    let lastSuccessfulRunner: String?
+    let lastTransferMs: Int?
+    let lastFullFetchGapMs: Int?
     let activeCount: Int
+    let latestScannedCount: Int?
+    let openPrimaryCount: Int?
     let lastError: String?
 
     var id: String { source }
-    var displayName: String {
+    var displayName: String { Self.label(for: source) }
+
+    static func label(for source: String) -> String {
         switch source {
         case "kariyer_kapisi": "Kariyer Kapısı"
         case "sbb": "SBB Kamu İlan"
@@ -596,6 +669,8 @@ struct SourceCheckpointItem: Decodable, Identifiable {
 }
 struct SyncStatusResponse: Decodable {
     let checkpoints: [SourceCheckpointItem]
+    let sourceHealth: [SourceHealthItem]?
+    let coverageStatus: String?
     let liveSummary: LiveSummary?
 }
 
@@ -618,6 +693,8 @@ struct Announcement: Codable, Identifiable {
     let positionsCount: Int?
     let cancellationUrl: String?
     let verifiedSources: [VerifiedSource]?
+    let sourceListedOn: String?
+    let firstIngestedAt: String?
     let criteria: Criteria?
 
     private static let trTimeZone = TimeZone(identifier: "Europe/Istanbul") ?? .current
@@ -750,6 +827,11 @@ struct Announcement: Codable, Identifiable {
 
     var isInterviewFree: Bool { examType == "kpss_only" }
     var isCorrection: Bool { noticeType == "duzeltme" }
+    var newestSortKey: String {
+        if let firstIngestedAt, !firstIngestedAt.isEmpty { return firstIngestedAt }
+        return publishedAt
+    }
+    var verifiedSourceCount: Int { max(verifiedSources?.count ?? 0, 1) }
 
     var kpssScoreBadge: String? {
         guard let min = criteria?.minKpssScore, min > 0 else { return nil }
@@ -791,19 +873,40 @@ struct Announcement: Codable, Identifiable {
         return ("Resmî ilan metnini aç", url)
     }
 
-    private static func webURL(_ text: String) -> URL? {
+    static func resolvedOfficialURL(source: String, raw: String) -> URL? {
+        guard let url = webURL(raw) else { return nil }
+        if source == "sbb" && isProtectedSBB(url) {
+            return URL(string: "https://kamuilan.sbb.gov.tr/")
+        }
+        return url
+    }
+
+    static func webURL(_ text: String) -> URL? {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme), url.host != nil else { return nil }
         return url
     }
 
-    private static func isProtectedSBB(_ url: URL) -> Bool {
+    static func isProtectedSBB(_ url: URL) -> Bool {
         ["kamuilan.sbb.gov.tr", "www.kamuilan.sbb.gov.tr"].contains(url.host?.lowercased() ?? "") &&
         url.path.lowercased().hasPrefix("/ilandetay.aspx")
     }
 }
 
-struct VerifiedSource: Codable { let source: String; let url: String }
+struct VerifiedSource: Codable, Identifiable {
+    let source: String
+    let sourceName: String?
+    let url: String
+
+    var id: String { "\(source):\(url)" }
+    var displayName: String {
+        if let sourceName, !sourceName.isEmpty { return sourceName }
+        return SourceCheckpointItem.label(for: source)
+    }
+    var safeURL: URL? {
+        Announcement.resolvedOfficialURL(source: source, raw: url)
+    }
+}
 
 struct QualificationEvidence: Codable {
     let excerpt: String
