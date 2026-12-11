@@ -603,12 +603,8 @@ export class D1Adapter implements DatabaseAdapter {
   private async ensureSeeded(): Promise<void> {
     if (!this.seededPromise) {
       this.seededPromise = (async () => {
-        const countRow = await this.db
-          .prepare('SELECT COUNT(*) as total FROM announcements')
-          .first<{ total: number }>();
-        if (countRow && Number(countRow.total) > 0) {
-          return;
-        }
+        const existing = await this.db.prepare('SELECT 1 FROM announcements LIMIT 1').first();
+        if (existing) return;
         const { INITIAL_ANNOUNCEMENTS } = await import('@/modules/announcements/seed');
         const now = new Date().toISOString();
         const stmts = INITIAL_ANNOUNCEMENTS.map((item) => {
@@ -1030,7 +1026,7 @@ export class D1Adapter implements DatabaseAdapter {
       this.db
         .prepare(
           `SELECT DISTINCT announcement_id FROM announcement_positions
-           WHERE criteria_json IS NULL OR json_extract(criteria_json, '$.requirementsReviewed') IS NULL`,
+           WHERE json_extract(criteria_json, '$.requirementsReviewed') IS NULL`,
         )
         .all<{ announcement_id: unknown }>(),
     ]);

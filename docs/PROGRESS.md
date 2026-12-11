@@ -1,8 +1,17 @@
 # Kamu Bildirim Sepeti - İlerleme ve Devir Defteri
 
-**Son Güncelleme:** 2026-12-07
+**Son Güncelleme:** 2026-12-12
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
+
+## D1 senkronizasyon okumaları
+
+- Son 24 saatte 645 temizlik sorgusu 3.560.394 satır okudu, hiç satır silmedi. 30 günlük saklama ve beş dakikalık tarama aralığı korundu.
+- Canlı 0009 şemasına `0011_sync_read_indexes.sql` bağımsız uygulandı. `sync_runs.started_at` indeksi temizlikte tarih araması ve son 10 kayıtta ters sıralı okuma sağlıyor. `idx_positions_missing_review` yalnızca inceleme alanı eksik kadroları tutuyor. İndeks kurulumu bir defada 5.879 satır yazdı.
+- Canlı D1 ölçümünde aynı tarih koşulunu sayan sorgu 5.817 → 1, son 10 çalışma 11.634 → 10, eksik kadro incelemeleri 1.011 → 58, örnek Kariyer Kapısı detay adayları 1.108 → 77 satır okudu. Sağlık ve senkronizasyon durum uçları yanıt verdi.
+- Boş tablo kontrolü için `LIMIT 1` ve kadro sorgusu sadeleştirmesi Worker yayını bekliyor. Wrangler migrasyon defteri 0009'da. Sonraki yayında 0010 ve 0011 sırasıyla uygulanabilir. İndeksler `IF NOT EXISTS` ile tekrarlanabilir.
+- 465 test, lint, TypeScript, Next.js, Worker ve Wrangler dry-run geçti. Yerel D1'de sıralı kurulum ve 0009 üzerine indeksleri önceden kurup 0010 ve 0011'i çalıştırma doğrulandı.
+- Yerel Miniflare provasında doğrudan DELETE 5.817 yerine 1 satır okudu. Canlı 01.05 TSİ turunda iki öncelikli aktarım başarılı, Cron 39 kayıtla kısmi durumda. İlan.gov.tr hız sınırında ve Yerel Yönetimler gecikmiş. Bu tur için ayrı DELETE metriği henüz görülmedi.
 
 ## Sistematik hata düzeltmesi
 

@@ -81,6 +81,7 @@ Saha ölçümü kaynak başına çekim başarısını, son iki tam çekim arası
 ## Öncelik Sırası (Sonraki Fazlar)
 1. **Faz 9 (Orta Öncelik - Ölçeklenebilirlik, Performans ve DevOps):**
    - [x] **Sprint 1 (Tamamlandı):** `9.703` KPSS kaydını kompakt `kpss_archive_summary.json` (`99.2 KB`) özetine ayırarak Worker paketini küçültme (`handler.mjs` `25.2 MB` -> `6.44 MiB`), `/analiz` içine `kamuilan-sbb` kartı ve `/api/sync/status` kaynak sağlığı paneli ekleme
+   - [x] D1 senkronizasyon geçmişinde 30 günlük temizliği, son 10 çalışmayı ve eksik kadro incelemelerini indeksle. [Canlı ölçüm](PROGRESS.md#d1-senkronizasyon-okumaları)
    - [ ] **Sprint 2 (Kaynak tazeliği ve veri doğruluğu):** Kariyer Kapısı ve SBB için son başarılı çekim ve D1'e yazım zamanlarını ayrı ölç. Kaynakların gerçek yayın gecikmesini belirle, düzenli aktarım ve hata uyarısı ekle. Resmî iptal/düzeltmeleri başvuru ilanıyla eşleştir ve aynı ilanı kaynaklar arasında tekilleştir. OpenNext R2 önbellek kararı ölçüm sonrasına ertelendi.
 2. **Faz 10 (Düşük Öncelik - Büyüme, Mobil TWA & B2B):** `/nitelik/[kod]` ve `/kurum/[slug]` SEO sayfaları, PWA üzerine Android TWA Google Play yayını, danışmanlık/B2B çoklu aday modu
 3. **Faz 8 (En Son - Demoda Tutulacak / Gelir Aktivasyonu):** `RESEND_API_KEY` + `STRIPE_*` / `iyzico` canlı ödeme ve e-posta anahtarları, Telegram Bot bildirimleri ve tam E2E auth+billing otomasyonu (kullanıcı kararına göre tüm ürün olgunlaşana dek demoda tutulur)

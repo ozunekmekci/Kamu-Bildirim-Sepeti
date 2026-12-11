@@ -420,7 +420,7 @@ describe('DB adapter round-trip for extended criteria and saved search filters',
         return makeStmt(query, values);
       },
       async first<T = Record<string, unknown>>() {
-        if (query.includes('SELECT COUNT(*)')) {
+        if (query === 'SELECT 1 FROM announcements LIMIT 1' || query.includes('SELECT COUNT(*)')) {
           return { total: 1 } as T;
         }
         if (query.includes('FROM announcements WHERE id = ?')) {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_ANNOUNCEMENTS } from '@/modules/announcements';
 import {
   changeUserPlan,
@@ -204,17 +204,19 @@ describe('tracking and billing', () => {
     expect(saved11.announcementId).toBe(INITIAL_ANNOUNCEMENTS[10].id);
   });
 
-  it('dispatches deadline reminders only to premium users and prevents duplicate sends', async () => {
+  it('dispatches deadline reminders only to premium users and prevents duplicate sends', async ({ onTestFinished }) => {
+    const openAnnouncement = INITIAL_ANNOUNCEMENTS.find((a) => a.status === 'acik')!;
+    const refDate = new Date(Date.parse(openAnnouncement.deadlineAt) - 2 * 86_400_000);
+    // Saved listings compute their status using the current date.
+    vi.useFakeTimers({ toFake: ['Date'], now: refDate });
+    onTestFinished(() => { vi.useRealTimers(); });
+
     const { user } = await registerUser(db, {
       email: 'reminder@example.com',
       password: 'GucluParola123!',
       acceptedTerms: true,
       acceptedPrivacy: true,
     });
-
-    const openAnnouncement = INITIAL_ANNOUNCEMENTS.find((a) => a.status === 'acik');
-    expect(openAnnouncement).toBeDefined();
-    if (!openAnnouncement) return;
 
     await saveAnnouncementForUser(db, user.id, openAnnouncement.id);
     await updateNotificationPreferences(db, user.id, {
@@ -225,9 +227,6 @@ describe('tracking and billing', () => {
     });
 
     const emailAdapter = new InMemoryEmailAdapter();
-    const refDate = new Date(
-      new Date(openAnnouncement.deadlineAt).getTime() - 2 * 24 * 60 * 60 * 1000,
-    );
 
     // Free plan user does not receive automated instant/deadline reminders
     const freeDispatch = await dispatchPendingReminders(db, emailAdapter, refDate);
@@ -265,8 +264,8 @@ describe('D1Adapter', () => {
       },
       async first<T = Record<string, unknown>>() {
         executedQueries.push({ query, params: bound });
-        if (query.includes('SELECT COUNT(*) as total FROM announcements')) {
-          return { total: seededCount } as T;
+        if (query === 'SELECT 1 FROM announcements LIMIT 1') {
+          return seededCount ? { 1: 1 } as T : null;
         }
         if (query.includes('SELECT * FROM users WHERE id = ?')) {
           return {
@@ -308,6 +307,8 @@ describe('D1Adapter', () => {
 
     const d1 = new D1Adapter(mockD1);
     await d1.listAnnouncements();
+    await new D1Adapter(mockD1).listAnnouncements();
+    expect(executedQueries.filter((q) => q.query === 'SELECT 1 FROM announcements LIMIT 1')).toHaveLength(2);
     expect(
       executedQueries.filter((q) => q.query.includes('INSERT OR IGNORE INTO announcements')),
     ).toHaveLength(INITIAL_ANNOUNCEMENTS.length);

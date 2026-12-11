@@ -118,7 +118,7 @@ describe('Phase 7 DB migrations, adapters, staged sync, matching v2, and API rou
     expect(prepare.mock.calls[1][0]).toContain('FROM announcements');
   });
 
-  it('applies SQLite migrations through 0006 with foreign keys and freshness columns', () => {
+  it('applies all SQLite migrations with foreign keys, freshness columns and indexed sync queries', () => {
     const migrationsDir = join(process.cwd(), 'migrations');
     const pythonScript = `
 import json, pathlib, sqlite3, sys
@@ -144,6 +144,24 @@ assert {"announcement_positions", "source_checkpoints", "saved_searches", "annou
 checkpoint_cols = {r[1] for r in conn.execute("PRAGMA table_info(source_checkpoints);")}
 assert {"last_successful_fetch_at", "last_successful_ingest_at"} <= checkpoint_cols
 
+def plan(sql, params=()):
+    return " ".join(row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + sql, params))
+
+prune = "DELETE FROM sync_runs WHERE started_at < ?"
+latest = "SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT ?"
+cutoff = "2026-11-01T12:00:00.000Z"
+assert "SEARCH sync_runs USING INDEX idx_sync_runs_started_at" in plan(prune, (cutoff,))
+latest_plan = plan(latest, (10,))
+assert "idx_sync_runs_started_at" in latest_plan and "TEMP B-TREE" not in latest_plan
+conn.executemany("""
+    INSERT INTO sync_runs (id, triggered_by, started_at, finished_at, status)
+    VALUES (?, 'cron', ?, ?, 'success')
+""", [(str(i), stamp, stamp) for i, stamp in enumerate([
+    "2026-11-01T11:59:59.999Z", cutoff, "2026-11-01T12:00:00.001Z"
+])])
+conn.execute(prune, (cutoff,))
+assert [r[0] for r in conn.execute(latest, (10,))] == ["2", "1"]
+
 conn.execute("""
     INSERT INTO users (id, email, password_hash, accepted_terms_at, accepted_privacy_at, created_at, updated_at)
     VALUES ('u1', 'u1@example.com', 'hash', '2026-11-26', '2026-11-26', '2026-11-26', '2026-11-26')
@@ -167,6 +185,13 @@ conn.execute("""
     INSERT INTO announcement_positions (id, announcement_id, title, city)
     VALUES ('p1', 'a1', 'Muhendis', 'ANKARA')
 """)
+pending = """SELECT id FROM announcement_positions WHERE announcement_id = ?
+    AND json_extract(criteria_json, '$.requirementsReviewed') IS NULL"""
+assert "idx_positions_missing_review" in plan(pending, ("a1",))
+for criteria, expected in [(None, True), ("{}", True), ('{"requirementsReviewed":false}', False),
+                           ('{"requirementsReviewed":true}', False)]:
+    conn.execute("UPDATE announcement_positions SET criteria_json = ? WHERE id = 'p1'", (criteria,))
+    assert bool(conn.execute(pending, ("a1",)).fetchone()) == expected
 conn.execute("DELETE FROM users WHERE id = 'u1'")
 conn.execute("DELETE FROM announcements WHERE id = 'a1'")
 assert conn.execute("SELECT COUNT(*) FROM saved_searches").fetchone()[0] == 0
