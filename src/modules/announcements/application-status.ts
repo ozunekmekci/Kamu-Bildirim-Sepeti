@@ -34,7 +34,7 @@ export function getApplicationStatus(
 
   // These connectors use publishedAt for the official application start day.
   if (
-    (item.source === 'sbb' || item.source === 'kariyer_kapisi' || item.source === 'ilan_gov') &&
+    (item.source === 'sbb' || item.source === 'kariyer_kapisi' || item.source === 'ilan_gov' || item.source === 'resmi_gazete') &&
     (item.noticeType ?? 'ilan') === 'ilan' &&
     /^\d{4}-\d{2}-\d{2}$/.test(item.publishedAt) &&
     item.publishedAt <= item.deadlineAt &&

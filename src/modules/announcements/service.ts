@@ -5,12 +5,13 @@ import {
   filterAnnouncements,
   getAnnouncementFacets,
   getDeadlineDaysLeft,
+  linkSupplementalListings,
+  missingListingIds,
   matchesSavedSearchFilters,
   savedSearchFiltersToAnnouncementFilter,
   saveIngestedSourceCheckpoints,
 } from './filters';
 import { fetchOfficialAnnouncements } from './parsers';
-import { canLinkSupplementalListing } from './taxonomy';
 import {
   Announcement,
   FetchErrorItem,
@@ -185,31 +186,8 @@ export async function syncOfficialSourcesV2(
   let prunedNoisyCount = 0;
 
   if (fetchResult.items.length > 0) {
-    const supplementals = fetchResult.items.filter(({ source }) => source === 'ilan_gov' || source === 'yerel_yonetimler');
-    const related = supplementals.length ? await db.listAnnouncements({
-      includePositions: false,
-      excludeDemo: true,
-      relatedListings: {
-        deadlines: [...new Set(supplementals.map((item) => item.deadlineAt).filter(Boolean))],
-        sourceUrls: supplementals.map((item) => item.sourceUrl),
-      },
-    }) : [];
-    const listings = new Map(fetchResult.items.map((item) => [item.id, item]));
-    for (const item of supplementals) {
-      const matches = related.filter((other) => canLinkSupplementalListing(other, item));
-      if (matches.length !== 1) continue;
-      const canonical = listings.get(matches[0].id) ?? matches[0];
-      const refs = canonical.verifiedSources?.length ? canonical.verifiedSources : [{
-        source: canonical.source, sourceName: canonical.sourceName, url: canonical.sourceUrl,
-      }];
-      if (!refs.some((ref) => ref.source === item.source && ref.url === item.sourceUrl)) {
-        listings.set(canonical.id, { ...canonical, verifiedSources: [...refs, {
-          source: item.source, sourceName: item.sourceName, url: item.sourceUrl,
-        }] });
-      }
-      listings.delete(item.id);
-    }
-    const normalizedItems = [...listings.values()].map((item) => ({
+    const linked = await linkSupplementalListings(db, fetchResult.items);
+    const normalizedItems = linked.map((item) => ({
       ...item,
       isDemo: false,
     }));
@@ -220,6 +198,17 @@ export async function syncOfficialSourcesV2(
 
     const pruneRes = await db.pruneNoisyAndDemoProductionRows();
     prunedNoisyCount = pruneRes.prunedNoisy;
+    const missing = await missingListingIds(db, normalizedItems);
+    if (missing.length) {
+      for (const cp of fetchResult.sourceCheckpoints) {
+        const lost = normalizedItems.filter(item => item.source === cp.source && missing.includes(item.id));
+        if (!lost.length) continue;
+        cp.lastSuccessfulFetchAt = null;
+        cp.lastError = `Aktarımdan sonra bulunamayan ilan sayısı: ${lost.length}.`;
+        fetchResult.errors.push({ source: lost[0].source, sourceName: lost[0].sourceName,
+          url: lost[0].sourceUrl, message: cp.lastError });
+      }
+    }
   }
 
   const expiredCount = await db.markExpiredAnnouncements(options.referenceDate);

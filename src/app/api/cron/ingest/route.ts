@@ -1,7 +1,7 @@
 import { recordOfficialFollowups } from '@/modules/announcements/followup';
 import { NextResponse } from 'next/server';
 import { listAlertCandidates } from '@/modules/tracking/announcement-alerts';
-import { saveIngestedSourceCheckpoints } from '@/modules/announcements/filters';
+import { linkSupplementalListings, missingListingIds, saveIngestedSourceCheckpoints } from '@/modules/announcements/filters';
 import type {
   Announcement,
   AnnouncementPosition,
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
     ? body.positionsByAnnouncementId as Record<string, AnnouncementPosition[]>
     : {};
   let positionsSaved = 0;
-  const incomingItems = body.items
+  const rawIncomingItems = body.items
     .filter((item): item is Announcement => Boolean(item) && typeof item === 'object')
     .map((item) => {
       const positions = positionMap[item.id];
@@ -135,6 +135,9 @@ export async function POST(request: Request) {
       if (persist) positionsSaved += positions.length;
       return { ...item, isDemo: false, positions: persist ? positions : undefined };
     });
+  const incomingItems = body.stage === 'listings'
+    ? await linkSupplementalListings(db, rawIncomingItems)
+    : rawIncomingItems;
   const upsertRes = await db.upsertAnnouncements(incomingItems, { persistPositions: true });
 
   await recordOfficialFollowups(db, incomingItems);
@@ -166,6 +169,13 @@ export async function POST(request: Request) {
   }
   const pruneRes = await db.pruneNoisyAndDemoProductionRows();
   const expiredCount = await db.markExpiredAnnouncements();
+  if (body.stage === 'listings') {
+    const missing = await missingListingIds(db, incomingItems);
+    if (missing.length) {
+      console.error(JSON.stringify({ event: 'missing_ingested_listings', count: missing.length }));
+      return NextResponse.json({ code: 'MISSING_LISTINGS', missing: missing.slice(0, 10) }, { status: 503 });
+    }
+  }
   await saveIngestedSourceCheckpoints(db, checkpoints, triggeredBy);
 
   const listingsOnly = body.stage === 'listings';

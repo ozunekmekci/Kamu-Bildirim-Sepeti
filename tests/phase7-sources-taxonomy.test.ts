@@ -573,7 +573,7 @@ describe('Phase 7 live official connectors', () => {
         );
       }
       if (url.includes('iskur.gov.tr')) {
-        return new Response('<svg></svg>', { status: 200 });
+        return new Response('<svg><g data-plakakodu="1" data-iladi="Adana" data-count="0"></g></svg>', { status: 200 });
       }
       if (url.includes('resmigazete.gov.tr')) {
         return new Response(

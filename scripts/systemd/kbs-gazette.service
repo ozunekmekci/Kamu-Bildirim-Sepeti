@@ -1,0 +1,11 @@
+[Unit]
+Description=Kamu Bildirim Sepeti daily gazette PDF scan
+
+[Service]
+Type=oneshot
+CacheDirectory=kbs-gazette
+WorkingDirectory=%h/.local/share/kamu-bildirim-sepeti/collector
+EnvironmentFile=%h/.config/kamu-bildirim-sepeti/priority-source.env
+ExecStart=/usr/bin/env node --import tsx scripts/sync-remote.ts --gazette-only
+TimeoutStartSec=4min
+NoNewPrivileges=true

@@ -128,7 +128,7 @@ describe('API route handlers end-to-end', () => {
     );
     expect(anonRes.status).toBe(200);
     expect(anonRes.headers.get('cache-control')).toBe(
-      'public, s-maxage=60, stale-while-revalidate=120',
+      'private, no-store',
     );
     expect(anonRes.headers.get('vary')).toBe('Cookie');
 

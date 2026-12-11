@@ -1071,18 +1071,20 @@ export class D1Adapter implements DatabaseAdapter {
     return ids;
   }
 
-  async listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]> {
+  async listAnnouncementStatuses(ids?: string[]): Promise<AnnouncementStatusRow[]> {
     await this.ensureSeeded();
-    const { results: rows = [] } = await this.db.prepare(`SELECT
+    const statement = this.db.prepare(`SELECT
       id, source, status, notice_type, published_at, deadline_at, source_listed_on, created_at, is_demo,
       CASE WHEN NULLIF(notice_type, '') IS NULL THEN institution END AS institution,
       CASE WHEN NULLIF(notice_type, '') IS NULL THEN title END AS title,
       CASE WHEN NULLIF(notice_type, '') IS NULL THEN summary END AS summary
       FROM announcements
-      WHERE NOT EXISTS (
+      WHERE ${ids ? 'id IN (SELECT value FROM json_each(?)) AND is_demo = 0 AND' : ''} NOT EXISTS (
         SELECT 1 FROM verified_announcement_aliases alias JOIN announcements canonical ON canonical.id = alias.canonical_id
         WHERE alias.alias_id = announcements.id
-      )`).all<Record<string, unknown>>();
+      )`);
+    const { results: rows = [] } = await (ids ? statement.bind(JSON.stringify(ids)) : statement)
+      .all<Record<string, unknown>>();
     const live = rows.filter((row) => !isDemoAnnouncement({ id: String(row.id), isDemo: Boolean(Number(row.is_demo)) }));
     const today = getIstanbulDay();
     return (live.length > 0 ? live : rows).map((row) => {

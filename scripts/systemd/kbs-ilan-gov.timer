@@ -1,0 +1,10 @@
+[Unit]
+Description=Check ilan.gov.tr public recruitment list every 20 minutes
+
+[Timer]
+OnCalendar=*-*-* *:0/20:30
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

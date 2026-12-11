@@ -1,7 +1,7 @@
 import React from 'react';
 import AppShell from '@/components/AppShell';
 import AnnouncementFeed from '@/components/AnnouncementFeed';
-import { INITIAL_ANNOUNCEMENTS } from '@/modules/announcements/seed';
+import { newestOpenFirst } from '@/modules/announcements/filters';
 import type { Announcement } from '@/modules/announcements/types';
 import { FREE_ENTITLEMENTS } from '@/modules/billing';
 import { getDb } from '@/modules/db';
@@ -16,7 +16,7 @@ function stripListCriteria(item: Announcement): Announcement {
 }
 
 export default async function HomePage() {
-  let initialAnnouncements: Announcement[] = INITIAL_ANNOUNCEMENTS.map(stripListCriteria);
+  let initialAnnouncements: Announcement[] = [];
 
   try {
     const db = await getDb();
@@ -24,12 +24,12 @@ export default async function HomePage() {
     if (liveItems.length > 0) {
       const limit = FREE_ENTITLEMENTS.maxVisibleAnnouncements ?? 15;
       initialAnnouncements = liveItems
-        .sort((a, b) => Number(b.status === 'acik') - Number(a.status === 'acik'))
+        .sort(newestOpenFirst)
         .slice(0, limit)
         .map(stripListCriteria);
     }
   } catch {
-    // Fallback to seed announcements when DB binding is unavailable during build/test
+    // Let the client retry. Never substitute sample listings during a production outage.
   }
 
   return (

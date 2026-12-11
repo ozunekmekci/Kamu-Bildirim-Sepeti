@@ -4,6 +4,24 @@
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Kaynak Eksiksizliği, Dakikalık Tazelik ve Anlık Web Akışı (Tamamlandı)
+
+- **6/6 Resmî Kaynak Kapsaması ve Eksik İlan Koruması (`src/modules/announcements/{connectors,application-status,supplemental-sources,filters,service,verified-aliases}.ts`, `src/app/api/cron/ingest/route.ts`, `src/modules/db/{types,d1-adapter,memory-adapter}.ts`):**
+  - SBB yıl içermeyen Aralık-Ocak tarih aralıklarının bir yıl geriye (Ocak 2026) yazılması düzeltildi; 8 Ocak 2027 ilanı `sbbLegacyHashes` eşlemesiyle eski kayıtlı bağlantıları kırılmadan `2027-01` ve `yaklasan` durumuna taşındı.
+  - İŞKUR il tarama sınırı `30`'dan `81`'e çıkarıldı; Kariyer Kapısı (`ilanCountForKurum` / eksik alan), SBB (`#nav2` bağlantı sayısı) ve İŞKUR (il haritası vs tablo sayısı) eksik okuma tespit ettiğinde kontrol kaydını temiz başarılı işaretlemiyor.
+  - `missingListingIds` ile aktarım sonrası okunabilirlik doğrulaması ve `linkSupplementalListings` ile uzak aktarımda (`POST /api/cron/ingest`) çapraz kaynak tekilleştirmesi eklendi.
+- **Günlük Resmî Gazete PDF, Yerel `ilan.gov.tr` ve Dakikalık Öncelikli Toplayıcı (`scripts/{gazette,ilan-gov,pdf-extract,sync-remote}.ts`, `scripts/systemd/kbs-{priority-source,gazette,ilan-gov}.{service,timer}`):**
+  - Resmî Gazete ana sayfasındaki günlük `YYYYMMDD-4.htm` dizinindeki PDF'leri sayfa bazlı metin + OCR ile tarayan `--gazette-only` (`kbs-gazette.timer`, 5 dk) eklendi; 12 Aralık dizinindeki 9 PDF'ten 5 ilgili kayıt (2 açık Kırklareli Üniversitesi alımı + 3 süre uzatım/iptal/düzeltme) canlı D1'e işlendi.
+  - Cloudflare Browser Run'da HTTP 429 alan `ilan.gov.tr` için yerel headless Chromium + detay önbellekli `--ilan-gov-only` (`kbs-ilan-gov.timer`, 20 dk) ve Türkçe ay isimli başvuru aralığı desteği eklendi.
+  - `kbs-priority-source.timer` 1 dakikaya (`--minute-check --include-supplemental`) alındı: değişiklik yoksa ara dakikalarda yazma yapmadan çıkıyor (`priority_unchanged`), yeni ilan geldiğinde 1 dakika içinde D1'e yazıyor, 5. dakikalarda tam eşitleme, `yerel_yonetimler` ve PDF/OCR detay zenginleştirmesi çalıştırıyor.
+- **Anlık Web Akışı ve Sıfır Önbellek Gecikmesi (`src/app/api/announcements/route.ts`, `src/app/page.tsx`, `src/components/AnnouncementFeed.tsx`):**
+  - Anonim Edge önbelleği (`s-maxage=60`) kaldırılarak `Cache-Control: private, no-store` yapıldı; 1 indeksli okuma yapan `?revisionOnly=1` uç noktası, 15 sn / sekme görünürlüğü / çevrimiçi olma anında arama ve filtreleri koruyan otomatik yenileme ile `Son Eklenenler` (`sort=newest`) sekmesi eklendi. Kesinti anında örnek ilan ikamesi kaldırıldı.
+- **Doğrulama ve Canlı Yayın:**
+  - `47/47` Vitest dosyası (`474/474` test, `53.27s`), `npm run lint`, `npx tsc --noEmit`, `npm run build` (54 rota), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, `wrangler deploy --dry-run` (`9581.54 KiB` / gzip `2230.96 KiB`), `node scripts/browser-audit.mjs` (`[AUDIT PASSED]`, 14 rota HTTP 200, 20/20 matriste 0 taşma, 5/5 etkileşim), `systemd-analyze --user verify`: **EXIT=0**.
+  - Uzak D1'de `0010_listing_integrity.sql` ve `0011_sync_read_indexes.sql` uygulandı (`No migrations to apply`), Worker `027e5f1d-eb86-4e47-aadc-373aac75f829` (`33 ms` startup) yayımlandı ve yerel toplayıcı servisleri (`kbs-priority-source`, `kbs-gazette`, `kbs-ilan-gov`) etkinleştirildi.
+  - Canlı `/api/sync/status` tüm 6 resmî kaynakta (`sbb`, `kariyer_kapisi`, `iskur`, `resmi_gazete`, `ilan_gov`, `yerel_yonetimler`) `status: "current"`, `mode: "full"`, `coverageStatus: "current"` ve `01:45:35` `cloudflare_cron` `status: "success"` (`0` hata) döndürdü.
+  - 6 canlı kaynaktaki **198** resmî ilanın üretim D1 ile birebir çapraz kontrolünde **0 eksik ilan** doğrulandı; 8 Ocak 2027 SBB kaydı `2027-01` / `yaklasan`, Karayolları kanonik kaydı 3 kaynak (`iskur`, `kariyer_kapisi`, `sbb`) ve `10` kadro ile doğrulandı.
+
 ## D1 senkronizasyon okumaları
 
 - Son 24 saatte 645 temizlik sorgusu 3.560.394 satır okudu, hiç satır silmedi. 30 günlük saklama ve beş dakikalık tarama aralığı korundu.

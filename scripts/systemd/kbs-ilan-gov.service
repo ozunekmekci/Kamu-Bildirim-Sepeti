@@ -1,0 +1,11 @@
+[Unit]
+Description=Kamu Bildirim Sepeti ilan.gov.tr Chromium scan
+
+[Service]
+Type=oneshot
+CacheDirectory=kbs-ilan-gov
+WorkingDirectory=%h/.local/share/kamu-bildirim-sepeti/collector
+EnvironmentFile=%h/.config/kamu-bildirim-sepeti/priority-source.env
+ExecStart=/usr/bin/env node --import tsx scripts/sync-remote.ts --ilan-gov-only
+TimeoutStartSec=4min
+NoNewPrivileges=true

@@ -1,5 +1,9 @@
+import { scanGazette } from './gazette';
+import { scanIlanGov, type DumpDomFn } from './ilan-gov';
 import { isFollowupNotice } from '../src/modules/announcements/followup';
 import path from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
+import { computeContentHash } from '../src/modules/announcements/taxonomy';
 import { fileURLToPath } from 'node:url';
 import {
   enrichKariyerKapisiDetail,
@@ -22,6 +26,9 @@ export interface SyncRemoteCliOptions {
   ocrLimit: number;
   dryRun: boolean;
   priorityOnly?: boolean;
+  minuteCheck?: boolean;
+  gazetteOnly?: boolean;
+  ilanGovOnly?: boolean;
   includeSupplemental?: boolean;
 }
 
@@ -52,6 +59,7 @@ export interface EnrichPdfBatchResult {
 export interface RunSyncRemoteDeps {
   alreadyEnrichedIds?: ReadonlySet<string>;
   pdfExtractor?: PdfTextExtractorFn;
+  dumpDom?: DumpDomFn;
 }
 
 const DEFAULT_TARGET_URL = 'https://kpssportal.ozunekmekci.workers.dev';
@@ -145,7 +153,10 @@ export function parseSyncRemoteArgs(
     pdfLimit,
     ocrLimit,
     dryRun,
+    ...(argv.includes('--gazette-only') ? { gazetteOnly: true } : {}),
+    ...(argv.includes('--ilan-gov-only') ? { ilanGovOnly: true } : {}),
     ...(priorityOnly ? { priorityOnly } : {}),
+    ...(priorityOnly && argv.includes('--minute-check') ? { minuteCheck: true } : {}),
     ...(includeSupplemental ? { includeSupplemental } : {}),
   };
 }
@@ -422,12 +433,34 @@ export async function runSyncRemote(
   const requests = fetchFn;
   if (!options.dryRun && !cronSecret) throw new Error('A source ingest secret is required.');
 
-  const v2 = await fetchAllOfficialSourcesV2(fetchFn, {
-    timeoutMs: 12_000,
-    priorityOnly: options.priorityOnly,
-    includeYerelYonetimler: Boolean(options.includeSupplemental),
-  });
-  const trigger = options.priorityOnly ? 'priority_source_runner' : 'github_actions_sync_remote';
+  // Extra minute checks send only changed snapshots. The regular five-minute
+  // reconciliation still runs even if the local cache survives a restart.
+  const quick = options.minuteCheck && new Date().getUTCMinutes() % 5 !== 0;
+  const cacheFile = options.minuteCheck && !options.dryRun && env.CACHE_DIRECTORY
+    ? path.join(env.CACHE_DIRECTORY, 'priority.hash') : null;
+  const v2 = options.gazetteOnly
+    ? await scanGazette(fetchFn, env.CACHE_DIRECTORY)
+    : options.ilanGovOnly
+      ? await scanIlanGov(env.CACHE_DIRECTORY, deps?.dumpDom)
+      : await fetchAllOfficialSourcesV2(fetchFn, {
+          timeoutMs: 12_000,
+          priorityOnly: options.priorityOnly,
+          includeYerelYonetimler: !quick && Boolean(options.includeSupplemental),
+        });
+  const priority = v2.sourceCheckpoints.filter(cp => cp.source === 'kariyer_kapisi' || cp.source === 'sbb');
+  const fingerprint = computeContentHash([options.target, ...priority.map(cp => [cp.source, cp.bodyHash, cp.lastError])]);
+  if (quick && cacheFile && priority.every(cp => !cp.lastError) &&
+      await readFile(cacheFile, 'utf8').catch(() => '') === fingerprint) {
+    console.log(JSON.stringify({ stage: 'priority_unchanged', count: v2.items.length }));
+    return;
+  }
+  const trigger = options.gazetteOnly
+    ? 'gazette_pdf_runner'
+    : options.ilanGovOnly
+      ? 'ilan_gov_runner'
+      : options.priorityOnly
+        ? 'priority_source_runner'
+        : 'github_actions_sync_remote';
   let totalInserted = 0;
   let totalUpdated = 0;
   let totalPositionsSaved = 0;
@@ -485,6 +518,7 @@ export async function runSyncRemote(
 
   if (!options.dryRun) {
     await ingest(v2.items, {}, true);
+    if (cacheFile) await writeFile(cacheFile, fingerprint, { mode: 0o600 });
     console.log(JSON.stringify({
       stage: 'source_ingest',
       inserted: totalInserted,
@@ -494,6 +528,20 @@ export async function runSyncRemote(
     }));
   }
 
+  if (options.gazetteOnly) {
+    console.log(JSON.stringify({ stage: 'gazette', count: v2.items.length, errors: v2.errors }));
+    if (v2.errors.length) throw new Error('Gazette scan incomplete.');
+    return;
+  }
+  if (options.ilanGovOnly) {
+    console.log(JSON.stringify({ stage: 'ilan_gov', count: v2.items.length, errors: v2.errors }));
+    if (v2.errors.length) throw new Error('Ilan.gov.tr scan incomplete.');
+    return;
+  }
+  if (quick && !options.dryRun) {
+    if (priority.some(cp => cp.lastError)) throw new Error('Priority scan incomplete.');
+    return;
+  }
   const work = !options.dryRun && cronSecret && !deps?.alreadyEnrichedIds && (options.pdfLimit > 0 || options.enrichLimit > 0)
     ? await fetchDetailWork(options.target, cronSecret, fetchFn) : undefined;
   const skipIds = deps?.alreadyEnrichedIds ?? work?.skipIds ?? new Set<string>();

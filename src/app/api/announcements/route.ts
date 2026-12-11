@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { filterAnnouncements, getAnnouncementFacets } from '@/modules/announcements/filters';
+import { filterAnnouncements, getAnnouncementFacets, newestOpenFirst } from '@/modules/announcements/filters';
 import type {
   Announcement,
   AnnouncementCategory,
@@ -173,6 +173,14 @@ export async function GET(request: Request) {
   };
 
   const db = await getDb();
+  // One indexed read on unchanged polls. The time bucket also covers missed
+  // run records, out-of-order completions and the Istanbul day boundary.
+  const [latest] = await db.listSyncRuns(1);
+  const revision = Math.floor(Date.now() / 300_000) + ':' + (latest?.id ?? '');
+  const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' };
+  if (url.searchParams.get('revisionOnly') === '1') {
+    return NextResponse.json({ revision }, { headers });
+  }
   const user = await getAuthenticatedUser(db, getSessionTokenFromRequest(request));
   const entitlements = user
     ? (await getUserBillingState(db, user.id)).entitlements
@@ -211,11 +219,13 @@ export async function GET(request: Request) {
       : baseItems;
 
   const limit = entitlements.maxVisibleAnnouncements;
-  if (filter.status === 'yaklasan') {
+  if (url.searchParams.get('sort') === 'newest') {
+    allItems.sort((a, b) => (b.firstIngestedAt ?? b.publishedAt).localeCompare(a.firstIngestedAt ?? a.publishedAt));
+  } else if (filter.status === 'yaklasan') {
     allItems.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
-  } else if (limit !== null && (!filter.status || filter.status === 'hepsi')) {
+  } else if (filter.status !== 'kapali') {
     // The default feed opens on the active tab, so reserve its visible quota for open listings.
-    allItems.sort((a, b) => Number(b.status === 'acik') - Number(a.status === 'acik'));
+    allItems.sort(newestOpenFirst);
   }
   const visible = limit !== null ? allItems.slice(0, limit) : allItems;
   const items = visible.map(({ positions, criteria, ...rest }) => {
@@ -235,15 +245,9 @@ export async function GET(request: Request) {
       .filter(Boolean)
       .sort((a, b) => b.localeCompare(a))[0] ?? null;
 
-  const headers: Record<string, string> = user
-    ? { 'Cache-Control': 'private, no-store' }
-    : {
-        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
-        Vary: 'Cookie',
-      };
-
   return NextResponse.json(
     {
+      revision,
       items,
       filtersApplied: true,
       total: allItems.length,

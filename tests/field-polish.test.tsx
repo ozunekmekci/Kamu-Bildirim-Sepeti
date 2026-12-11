@@ -328,3 +328,48 @@ describe('Field Polish: SBB summary formatting, API alignment, live Analiz count
     expect(await screen.findByText('Açık örnek ilan')).toBeInTheDocument();
   });
 });
+
+it('refreshes the selected source on a new revision, waits while hidden and stops on unmount', async () => {
+  vi.useFakeTimers();
+  let revision = 'r1';
+  const requests: string[] = [];
+  const { act } = await import('@testing-library/react');
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    requests.push(url);
+    if (url.includes('revisionOnly')) return Response.json({ revision });
+    if (url.includes('auth/me')) return Response.json({ user: null });
+    return Response.json({ revision, filtersApplied: true, items: [
+      makeAnnouncement({ title: 'Yeni duyuru ' + revision }),
+    ] });
+  }));
+  const view = render(<AnnouncementFeed />);
+  try {
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    fireEvent.change(screen.getByLabelText(/Resmî Kaynak/i), { target: { value: 'sbb' } });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    const count = requests.length;
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(requests.length).toBe(count + 1);
+    revision = 'r2';
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(requests.length).toBe(count + 1);
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(requests.at(-1)).toContain('source=sbb');
+    expect(screen.getByText('Yeni duyuru r2')).toBeInTheDocument();
+    revision = 'r3';
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(screen.getByText('Yeni duyuru r3')).toBeInTheDocument();
+    view.unmount();
+    const end = requests.length;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(requests).toHaveLength(end);
+  } finally {
+    view.unmount();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

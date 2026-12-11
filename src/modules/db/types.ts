@@ -290,7 +290,7 @@ export interface DatabaseAdapter {
   listDetailCandidates(source: Announcement['source'], now: string, limit: number): Promise<Announcement[]>;
   markDetailFailure(ids: string[], attemptedAt: string, reason: 'unavailable' | 'unverified'): Promise<void>;
   markDetailsReviewed(ids: string[], now: string): Promise<void>;
-  listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]>;
+  listAnnouncementStatuses(ids?: string[]): Promise<AnnouncementStatusRow[]>;
   getAnnouncementById(id: string): Promise<Announcement | null>;
   upsertAnnouncements(
     items: Announcement[],

@@ -1,48 +1,50 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-12 01:06 +03:00
-- **Status:** READY (D1 indeksleri canlıda, Worker değişiklikleri yayın bekliyor)
-- **Branch / HEAD:** `main` @ `7e4ea56` tabanında D1 optimizasyonu. Devir ve uygulama değişiklikleri bu commit içinde.
-- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Cron `*/5 * * * *`. Son kayıtlı Worker `0a6d72b6`. Bu çalışmada Worker yayımlanmadı.
-- **Database:** `kamu_bildirim_sepeti`, üretimde migrasyon kaydı `0001..0009`. `0011_sync_read_indexes.sql` doğrudan uygulandı. Wrangler listesinde 0010 ve 0011 bekliyor.
-- **Verified Commands:** `npx vitest run --no-file-parallelism` 46 dosya, 465 test (48 s), `npm run lint`, `npx tsc --noEmit`, `npm run build` (54 sayfa), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, `CIRCLE_NODE_TOTAL=1 npx wrangler deploy --dry-run` (gzip 2236.80 KiB) geçti.
+- **Updated:** 2026-12-12 01:47 +03:00
+- **Status:** READY
+- **Branch / HEAD:** `main` (son doğrulanan yayın: `027e5f1d-eb86-4e47-aadc-373aac75f829`)
+- **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `027e5f1d-eb86-4e47-aadc-373aac75f829` (`33 ms` startup, Cron `*/5 * * * *`).
+- **Database:** `kamu_bildirim_sepeti`, üretimde `0001..0011` migrasyonları tam (`No migrations to apply`).
+- **Verified Commands:** `npx vitest run --no-file-parallelism` (47 dosya, 474 test, 53.27 s), `npm run lint`, `npx tsc --noEmit`, `npm run build` (54 rota), `CIRCLE_NODE_TOTAL=1 npm run build:worker`, `CIRCLE_NODE_TOTAL=1 npx wrangler deploy --dry-run` (9581.54 KiB / gzip 2230.96 KiB), `node scripts/browser-audit.mjs` (`[AUDIT PASSED]`), `systemd-analyze --user verify scripts/systemd/*.timer scripts/systemd/*.service`.
 
 ## Current Goal
 
-Faz 9 Sprint 2 kapsamında senkronizasyonun D1 okuma maliyetini azalt ve 30 günlük çalışma geçmişini koru. [Yol haritası](docs/ROADMAP.md#öncelik-sırası-sonraki-fazlar) ve [güvenilirlik planı](docs/RELIABILITY_PLAN.md#uygulama-sırası-ve-kabul-ölçütleri).
+Faz 9 Sprint 2 (kaynak kapsama bütünlüğü, anlık ilan tazeliği ve aday takip akışı) tamamlandı ve canlıya alındı; sıradaki odak fiziksel cihaz kabulü, 7 günlük bağımsız kapsama ölçümü ve Faz 10 hazırlığı. [Yol haritası](docs/ROADMAP.md#öncelik-sırası-sonraki-fazlar).
 
 ## Completed Since Last Handoff
 
-- `wrangler d1 insights` son 24 saatte 645 temizlik sorgusunda 3.560.394 okuma ve sıfır yazma gösterdi. `migrations/0011_sync_read_indexes.sql` tarih indeksini, inceleme alanı eksik kadrolar için kısmi indeksi ve `PRAGMA optimize` adımını içerir.
-- Canlı D1'de eşik için eşdeğer COUNT sorgusu 5.817 → 1, son 10 çalışma 11.634 → 10, eksik kadro incelemeleri 1.011 → 58 ve örnek Kariyer Kapısı detay adayları 1.108 → 77 satır okudu. DELETE planı indeksli aramaya geçti. Yerel Miniflare provasında 5.817 kayıtla DELETE doğrudan 5.817 → 1 okuma yaptı. `/api/health` D1 sağlıklı, `/api/sync/status` 10 çalışma döndürdü.
-- `src/modules/db/d1-adapter.ts` başlangıçta ilk ilanı bulunca durur ve eksik kadrolar için kısmi indeksle aynı koşulu kullanır. Bu iki kod değişikliği Worker yayını bekliyor. Gerçek toplam isteyen çağrılar korunuyor.
-- `tests/phase7-db-sync-matching.test.ts` indeksleri, sınır tarihini ve NULL/false ayrımını kontrol eder. `tests/identity-tracking-billing.test.ts` başlangıçta süresi dolan ilan yüzünden başarısızdı. Testin saati hatırlatma tarihiyle eşitlendi.
-- Yerel Wrangler D1'de hem 0001..0011 sırası hem 0009 üzerine bağımsız indeks + 0010 + 0011 tekrarı geçti. Kayıtlı ilanları birleştiren 0010 üretimde çalıştırılmadı.
-
-## Sistematik hata düzeltmesi (7 Aralık)
-
-- 7 Aralık hata raporundaki 11 bulgu ele alındı. Arama, kadro şartı kapsamı, eski aktarım sırası, resmî kimlikler ve PDF yeniden işleme düzeltildi. Kadro değişikliği olayı, alarm filtreleri ve iOS çevrimdışı kayıtlar ile son tarih sıralaması güncellendi.
-- `0010_listing_integrity.sql` yerel workerd D1'da geçti. Üç resmî Karayolları kaydı, kayıtlı ilerleme ve belge işaretleriyle korundu. Resmî PDF 10 pozisyon ve toplam 14 kontenjan üretti.
-- 465 test, lint, TypeScript, Next.js, Worker derlemesi, Chromium ve Wrangler dry-run geçti. [iOS 0.6.1 (9)](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/47718943040) SideStore'da. İndirilen IPA ve kaynak kaydı sürüm, paket kimliği, boyut ve SHA-256 açısından eşleşti. Fiziksel cihaz kabulü açık.
-- Canlı D1'da 0010 uygulanması ve Worker yayını bekliyor. [Güvenilirlik planı](docs/RELIABILITY_PLAN.md#uygulama-sırası-ve-kabul-ölçütleri)
+- **Kaynak Eksiksizliği ve Bütünlük Denetimi (`src/modules/announcements/{connectors,application-status,supplemental-sources,filters,service,verified-aliases}.ts`, `src/app/api/cron/ingest/route.ts`, `src/modules/db/{types,d1-adapter,memory-adapter}.ts`):**
+  - SBB yıl içermeyen tarih aralıklarında Aralık ilanı + Ocak başvurusu yıl hesabı düzeltildi; 8 Ocak 2027 SBB kaydı `sbbLegacyHashes` ile mevcut kimlikleri ve kayıtlı bağlantıları korunarak `2027-01` ve `yaklasan` durumuna geçti.
+  - İŞKUR tarama sınırı `30 -> 81` ile çıkarıldı; Kariyer Kapısı (`ilanCountForKurum` / eksik alan), SBB (`#nav2` bağlantı sayısı) ve İŞKUR (il haritası vs tablo sayısı) eksik okuma tespitinde temiz kontrol saati ilerletmiyor.
+  - `missingListingIds` ile aktarım sonrası okunabilirlik doğrulaması ve `linkSupplementalListings` ile uzak aktarımda (`POST /api/cron/ingest`) çapraz kaynak tekilleştirmesi eklendi.
+- **Günlük Resmî Gazete PDF ve Yerel `ilan.gov.tr` Toplayıcıları (`scripts/{gazette,ilan-gov,pdf-extract,sync-remote}.ts`, `scripts/systemd/kbs-{priority-source,gazette,ilan-gov}.{service,timer}`):**
+  - Resmî Gazete günlük `YYYYMMDD-4.htm` dizinindeki PDF'leri sayfa bazlı metin + OCR ile tarayan `--gazette-only` (`kbs-gazette.timer`, 5 dk) eklendi; 12 Aralık'ta 9 PDF'ten 5 kayıt (2 açık Kırklareli Üniversitesi alımı + 3 süre uzatım/iptal/düzeltme) canlı D1'e işlendi.
+  - Cloudflare Browser Run'da HTTP 429 alan `ilan.gov.tr` için yerel headless Chromium + detay önbellekli `--ilan-gov-only` (`kbs-ilan-gov.timer`, 20 dk) ve Türkçe ay isimli başvuru aralığı ayrıştırması eklendi.
+  - `kbs-priority-source.timer` 1 dakikaya (`--minute-check --include-supplemental`) alındı: değişiklik yoksa ara dakikalarda yazma yapmadan çıkar (`priority_unchanged`), yeni ilan geldiğinde 1 dakika içinde aktarır, 5. dakikalarda tam eşitleme + `yerel_yonetimler` + PDF/OCR detay zenginleştirmesi yapar.
+- **Anlık Web Akışı Yenilemesi (`src/app/api/announcements/route.ts`, `src/app/page.tsx`, `src/components/AnnouncementFeed.tsx`):**
+  - Anonim Edge önbelleği kaldırıldı (`Cache-Control: private, no-store`), 1 indeksli okuma yapan `?revisionOnly=1` uç noktası, 15 sn/görünürlük/çevrimiçi otomatik yenileme (arama ve filtreleri koruyarak), `Son Eklenenler` (`sort=newest`) sekmesi eklendi ve kesinti anında örnek ilan ikamesi kaldırıldı.
+- **Canlı Yayın ve Bütünlük Doğrulaması:**
+  - Uzak D1'e `0010_listing_integrity.sql` ve `0011_sync_read_indexes.sql` uygulandı; Worker `027e5f1d-eb86-4e47-aadc-373aac75f829` ve `~/.local/share/kamu-bildirim-sepeti/collector` güncellendi.
+  - Canlı `/api/sync/status` tüm 6 resmî kaynakta (`sbb`, `kariyer_kapisi`, `iskur`, `resmi_gazete`, `ilan_gov`, `yerel_yonetimler`) `status: "current"`, `mode: "full"`, `coverageStatus: "current"` ve `cloudflare_cron` `status: "success"` (0 hata) verdi.
+  - 6 canlı kaynaktaki toplam **198** resmî ilanın üretim D1 ile birebir çapraz kontrolünde **0 eksik ilan** doğrulandı; 8 Ocak 2027 SBB ilanı ve Karayolları 3 kaynaklı birleşik kaydı (`10` kadro) canlıda doğrulandı.
 
 ## Decisions & Constraints (Do Not Re-litigate)
 
 - Önce Faz 9 Sprint 2, sonra Faz 10, en son Faz 8. Ödeme ve e-posta Faz 8'e kadar demo.
-- Workflow dosyalarına dokunan push'lar SSH üzerinden yapılır. Marka ve `AGENTS.md` kuralları geçerlidir.
+- Marka yalnızca **Kamu Bildirim Sepeti**; em-dash (`\u2014`) yasak; Edge modüllerinde `node:*` importu yasak.
+- Workflow dosyalarına dokunan push'lar SSH üzerinden yapılır.
 
 ## Known Risks / Open Blockers
 
-- 01.05 TSİ kontrolünde iki öncelikli tur başarılı. Cron 39 kayıt, kısmi durum ve sıfır işlem hatası bildirdi. İlan.gov.tr hız sınırında, Yerel Yönetimler hata durumunda. Insights bu turdaki DELETE sayacını henüz ayrı göstermedi.
-- SBB ve Kariyer Kapısı tam aktarımında yerel çalıştırıcı açık Linux makineye bağlı (GitHub Actions SBB 403 / KK RSS).
-- Google Play `ANDROID_PLAY_CERT_SHA256` parmak izi bekleniyor; fiziksel iPhone (`v0.6.1`) ve Android/Web Push teslimi manuel doğrulama bekliyor.
+- SBB, Kariyer Kapısı, Resmî Gazete PDF, Yerel Yönetimler ve İlan.gov.tr tam aktarımı Linux makinedeki `systemd` kullanıcı zamanlayıcılarına bağlıdır (makine kapalıyken Cloudflare Cron yedek olarak devreye girer ancak SBB 403 / KK RSS / İlan.gov.tr 429 verebilir).
+- Google Play `ANDROID_PLAY_CERT_SHA256` parmak izi bekleniyor; fiziksel iPhone (`v0.6.1`) uçak modu soğuk açılış ve Android/Web Push cihaz teslimi manuel doğrulama bekliyor.
 
 ## Next Atomic Steps
 
-1. Planlı Worker yayınında önce `npx wrangler d1 migrations list kamu_bildirim_sepeti --remote` ile durumu kontrol et. 0010 ve tekrar uygulanabilir 0011 migrasyonlarını sırayla tamamla. Ardından Worker yayınını doğrula. Öncelikli kaynak çalıştırıcısını aynı revizyona al. Karayolları bağlantılarını ve arama sonucunu yayından sonra salt okunur kontrol et.
-2. SideStore 0.6.1 (9) ile fiziksel iPhone'da uçak moduyla soğuk açılış, sıralama, yerel hatırlatıcı akışını doğrula.
-3. Bağımsız yedi günlük kaynak kapsama ölçümü ve Play App Signing doğrulaması açık.
+1. SideStore `0.6.1 (9)` ile fiziksel iPhone'da uçak moduyla soğuk açılış, son başvuru sıralaması ve yerel hatırlatıcı akışını doğrula; Android/iOS PWA Web Push teslimini gerçek telefonda test et.
+2. Bağımsız sürekli sunucu (VPS veya bulut çalıştırıcı) için `kbs-{priority-source,gazette,ilan-gov}` kurulumunu ve 7 günlük kesintisiz kapsama ölçümünü değerlendir.
+3. Play App Signing SHA-256 parmak izi gelince `/.well-known/assetlinks.json` bağlantısını tamamla ve Faz 10 (`/nitelik/[kod]`, `/kurum/[slug]` SEO sayfaları) kapsamına geç.
 
 ## Copy-Paste Resume Prompt
 
-> HANDOFF.md, AGENTS.md ve docs/PROGRESS.md dosyalarını oku. main revizyonunu doğrula. Canlı D1 indekslerini ve 0010/0011 migrasyon durumunu kontrol et. Worker yayın planından devam et.
+> `HANDOFF.md`, `AGENTS.md` ve `docs/PROGRESS.md` dosyalarını oku. `git status --short && git log -n 5 --oneline` ile disk durumunu ve `npx vitest run --no-file-parallelism && npm run lint` ile temel sağlığı doğrula. Tüm `Decisions & Constraints` kurallarına uyarak `Next Atomic Steps` #1 adımından devam et.

@@ -439,9 +439,10 @@ export class MemoryDbAdapter implements DatabaseAdapter {
     return ids;
   }
 
-  async listAnnouncementStatuses(): Promise<AnnouncementStatusRow[]> {
+  async listAnnouncementStatuses(ids?: string[]): Promise<AnnouncementStatusRow[]> {
     const today = getIstanbulDay();
-    const all = Array.from(this.announcements.values());
+    const requested = ids && new Set(ids);
+    const all = Array.from(this.announcements.values()).filter(item => !requested || requested.has(item.id));
     const live = all.filter((item) => !isDemoAnnouncement(item));
     return (live.length > 0 ? live : all).map((item) => ({
       id: item.id,

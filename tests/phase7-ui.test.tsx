@@ -239,7 +239,7 @@ describe('Kamu Bildirim Sepeti Phase 7 Premium UI Tests', () => {
     render(<AnnouncementFeed initialAnnouncements={SAMPLE_ANNOUNCEMENTS} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/planlanan kontrol aralığı 5 dk/i)).toBeInTheDocument();
+      expect(screen.getByText(/hedef kontrol aralığı 1 dk/i)).toBeInTheDocument();
     });
     expect(screen.getByText(/Kariyer Kapısı: 12/i)).toBeInTheDocument();
     expect(screen.getByText(/SBB Kamu İlan: 8 · Kaynak uyarısı/i)).toBeInTheDocument();

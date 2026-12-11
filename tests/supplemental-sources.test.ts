@@ -30,6 +30,12 @@ describe('supplemental official sources', () => {
     });
     expect(isAlertCandidate(item, new Date('2026-12-05T08:00:00Z'))).toBe(false);
     expect(addVerifiedApplicationDates(listing, 'Sınav 21.12.2026 tarihinde yapılacaktır.', '2026-12-05').deadlineAt).toBe('');
+    const monthNamed = addVerifiedApplicationDates(listing,
+      'Kariyer Kapısı ön başvurusu 14 Aralık 2026 saat 09.00 – 23 Aralık 2026 saat 23.59',
+      '2026-12-12');
+    expect(monthNamed).toMatchObject({
+      publishedAt: '2026-12-14', deadlineAt: '2026-12-23', status: 'yaklasan', enrichmentStatus: 'enriched',
+    });
   });
 
   it('only imports dated municipal recruitment cards and preserves separate correction notices', () => {

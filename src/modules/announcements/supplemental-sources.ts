@@ -19,8 +19,10 @@ export type RenderIlanPage = (url: string, firstSuccessfulRead: boolean) => Prom
 const renderedLink = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
 const turkeyDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
 const exactDate = '\\d{1,2}[./]\\d{1,2}[./]\\d{4}';
+const turkishMonth = '(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)';
+const writtenDate = `(?:${exactDate}|\\d{1,2}\\s+${turkishMonth}\\s+\\d{4})`;
 const explicitApplicationRange = new RegExp(
-  `(?:başvurular|müracaatlar|başvuruların)\\b[^0-9.!?]{0,75}(${exactDate})\\s*(?:tarihi\\s*)?(?:ile|ve|[-–])\\s*(${exactDate})`,
+  `(?:başvurular|müracaatlar|başvuruların|ön\\s+başvurusu)\\b[^.!?]{0,75}?(${writtenDate})(?:\\s+saat\\s+\\d{1,2}[.:]\\d{2})?\\s*(?:tarihi\\s*)?(?:ile|ve|[-–])\\s*(${writtenDate})`,
   'u',
 );
 

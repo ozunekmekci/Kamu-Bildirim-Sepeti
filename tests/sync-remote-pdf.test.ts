@@ -112,7 +112,7 @@ describe('sync-remote incremental PDF & OCR enrichment', () => {
     let yerelFetched = false;
     const yerelTimeoutFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [{ guid: 'abc', kurumAdi: 'Kurum', ilanBaslik: 'Memur alımı' }] }), { status: 200 });
       if (url === 'https://kamuilan.sbb.gov.tr/') return new Response(sbbOkHtml, { status: 200 });
       if (url.includes('yerelyonetimler.csb.gov.tr')) {
         yerelFetched = true;
@@ -141,7 +141,7 @@ describe('sync-remote incremental PDF & OCR enrichment', () => {
 
     const sbbFailFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [] }), { status: 200 });
+      if (url.includes('GetIseAlimPage')) return new Response(JSON.stringify({ searchIlan: [{ guid: 'abc', kurumAdi: 'Kurum', ilanBaslik: 'Memur alımı' }] }), { status: 200 });
       if (url === 'https://kamuilan.sbb.gov.tr/') return new Response('Forbidden', { status: 403 });
       if (url.includes('yerelyonetimler.csb.gov.tr')) return new Response('<html></html>', { status: 200 });
       if (url.includes('/api/cron/ingest') && (init?.method ?? 'GET') === 'POST') {
@@ -374,4 +374,46 @@ describe('sync-remote incremental PDF & OCR enrichment', () => {
     expect(logJson.ocrUsedCount).toBe(1);
     expect(logJson.pdfSkippedCount).toBe(1);
   });
+});
+
+it('sends a new snapshot immediately, ignores rotating SBB tokens and reconciles on the fifth minute', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const dir = await mkdtemp(tmpdir() + '/kbs-minute-');
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-12T10:01:15Z'));
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  let posts = 0;
+  let token = 0;
+  let count = 1;
+  const read = async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('GetIseAlimPage')) return Response.json({ searchIlan: [
+      { guid: 'kk', kurumAdi: 'Kurum', ilanBaslik: 'Uzman alımı' },
+    ] });
+    if (url.includes('kamuilan.sbb.gov.tr')) return new Response(
+      `<ul id="nav2"><li><a href="ilanDetay.aspx?kod=${++token}"><p class="alt_p1">Örnek Kurum</p>
+       <p class="alt_p2">${count} MEMUR ALACAK<em>11 Aralık - 20 Aralık</em></p></a></li></ul>`);
+    posts++;
+    return Response.json({ updated: 2 });
+  };
+  const scan = () => runSyncRemote({
+    priorityOnly: true, minuteCheck: true, dryRun: false, target: 'https://example.test',
+    pdfLimit: 0, enrichLimit: 0, ocrLimit: 0,
+  }, { CACHE_DIRECTORY: dir, SOURCE_INGEST_SECRET: 'test' }, read);
+  try {
+    await scan();
+    await scan();
+    expect(posts).toBe(1);
+    count++;
+    await scan();
+    expect(posts).toBe(2);
+    vi.setSystemTime(new Date('2026-12-12T10:05:15Z'));
+    await scan();
+    expect(posts).toBe(3);
+  } finally {
+    log.mockRestore();
+    vi.useRealTimers();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

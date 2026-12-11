@@ -245,7 +245,8 @@ export async function extractTextFromPdfBuffer(
     await writeFile(pdfPath, pdfBuffer);
 
     const directText = await runPdftotext(pdfPath, timeoutMs);
-    if (directText && directText.length >= MIN_PDFTOTEXT_CHARS) {
+    const readable = directText?.split('\f').some(page => page.trim().length >= MIN_PDFTOTEXT_CHARS);
+    if (directText && readable) {
       return { text: directText, method: 'pdftotext' };
     }
 

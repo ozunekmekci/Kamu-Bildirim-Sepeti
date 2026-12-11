@@ -129,10 +129,11 @@ const TAXONOMY_TABS: ReadonlyArray<{ key: TaxonomyTabKey; label: string }> = [
   { key: 'askeri_guvenlik', label: 'Askerî & Kolluk' },
 ];
 
-const STATUS_TABS: ReadonlyArray<{ key: AnnouncementStatus; label: string }> = [
+const STATUS_TABS: ReadonlyArray<{ key: AnnouncementStatus | 'hepsi'; label: string }> = [
   { key: 'acik', label: 'Açık İlanlar' },
   { key: 'yaklasan', label: 'Yaklaşan İlanlar' },
   { key: 'kapali', label: 'Kapalı İlanlar' },
+  { key: 'hepsi', label: 'Son Eklenenler' },
 ];
 
 function matchesTaxonomyAndExam(
@@ -201,8 +202,7 @@ export function AnnouncementFeed({
     employmentTypes?: Record<string, number>;
     examTypes?: Record<string, number>;
   } | null>(null);
-  const didInitFilterSyncRef = useRef(false);
-  const didApplyServerFilterRef = useRef(false);
+  const [retry, setRetry] = useState(0);
 
   const [user, setUser] = useState<AuthUserSummary | null>(initialUser);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -218,7 +218,7 @@ export function AnnouncementFeed({
   const [matchingProfiles, setMatchingProfiles] = useState<Array<{ slot: number; name: string }>>([]);
   const [matchingSlot, setMatchingSlot] = useState(1);
   const matchRequest = useRef(0);
-  const [activeTab, setActiveTab] = useState<AnnouncementStatus | 'matched'>('acik');
+  const [activeTab, setActiveTab] = useState<AnnouncementStatus | 'hepsi' | 'matched'>('acik');
   const [query, setQuery] = useState<string>('');
   const [category, setCategory] = useState<AnnouncementCategory | 'hepsi'>('hepsi');
   const [source, setSource] = useState<AnnouncementSource | 'hepsi'>('hepsi');
@@ -253,6 +253,7 @@ export function AnnouncementFeed({
   const applyFeedResults = useCallback(
     (
       annData: {
+        revision?: string;
         items?: Announcement[];
         announcements?: Announcement[];
         total?: number;
@@ -279,7 +280,7 @@ export function AnnouncementFeed({
     ) => {
       if (annData) {
         const list = annData.items ?? annData.announcements ?? [];
-        if (list.length > 0 || initialAnnouncements.length === 0) {
+        if (annData.items || annData.announcements) {
           setAppliedFilterKey(null);
           setAnnouncements(list);
           setTotalAvailable(annData.total ?? list.length);
@@ -320,84 +321,26 @@ export function AnnouncementFeed({
         }
       }
     },
-    [initialAnnouncements.length]
+    []
   );
 
-  const fetchFeedAndUser = useCallback(async () => {
-    setFeedError(null);
-    if (announcements.length === 0) setLoadingFeed(true);
-    try {
-      const [annRes, meRes] = await Promise.all([
-        fetch('/api/announcements?status=hepsi', { cache: 'no-store' }),
-        fetch('/api/auth/me', { cache: 'no-store' }),
-      ]);
-
-      const annData = annRes.ok
-        ? ((await annRes.json()) as Parameters<typeof applyFeedResults>[0])
-        : null;
-      if (!annRes.ok && initialAnnouncements.length === 0) {
-        setFeedError('İlan listesi yüklenirken bir sorun oluştu.');
-      }
-      const meData = meRes.ok
-        ? ((await meRes.json()) as Parameters<typeof applyFeedResults>[1])
-        : null;
-      let savedData: Parameters<typeof applyFeedResults>[2] = null;
-      if (meData?.user) {
-        const savedRes = await fetch('/api/saved', { cache: 'no-store' });
-        savedData = savedRes.ok
-          ? ((await savedRes.json()) as Parameters<typeof applyFeedResults>[2])
-          : null;
-      }
-
-      applyFeedResults(annData, meData, savedData);
-    } catch {
-      if (initialAnnouncements.length === 0) {
-        setFeedError('Sunucuya erişilemedi. Lütfen tekrar deneyiniz.');
-      }
-    } finally {
-      setLoadingFeed(false);
-    }
-  }, [announcements.length, applyFeedResults, initialAnnouncements.length]);
-
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      fetch('/api/announcements?status=hepsi', { cache: 'no-store' }),
-      fetch('/api/auth/me', { cache: 'no-store' }),
-    ])
-      .then(async ([annRes, meRes]) => {
-        if (!active) return;
-        const annData = annRes.ok
-          ? ((await annRes.json()) as Parameters<typeof applyFeedResults>[0])
-          : null;
-        if (!annRes.ok && initialAnnouncements.length === 0) {
-          setFeedError('İlan listesi yüklenirken bir sorun oluştu.');
-        }
-        const meData = meRes.ok
-          ? ((await meRes.json()) as Parameters<typeof applyFeedResults>[1])
-          : null;
-        let savedData: Parameters<typeof applyFeedResults>[2] = null;
-        if (meData?.user) {
-          const savedRes = await fetch('/api/saved', { cache: 'no-store' });
-          if (!active) return;
-          savedData = savedRes.ok
-            ? ((await savedRes.json()) as Parameters<typeof applyFeedResults>[2])
-            : null;
-        }
-        applyFeedResults(annData, meData, savedData);
-      })
-      .catch(() => {
-        if (active && initialAnnouncements.length === 0) {
-          setFeedError('Sunucuya erişilemedi. Lütfen tekrar deneyiniz.');
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingFeed(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [applyFeedResults, initialAnnouncements.length]);
+    const controller = new AbortController();
+    const options = { cache: 'no-store', signal: controller.signal } as const;
+    async function loadUser() {
+      const response = await fetch('/api/auth/me', options);
+      if (!response.ok) return;
+      const me = await response.json();
+      if (controller.signal.aborted) return;
+      applyFeedResults(null, me, null);
+      if (!me?.user) return;
+      const saved = await fetch('/api/saved', options);
+      const data = saved.ok ? await saved.json() : null;
+      if (!controller.signal.aborted) applyFeedResults(null, null, data);
+    }
+    void loadUser().catch(() => {});
+    return () => controller.abort();
+  }, [applyFeedResults, retry]);
 
   useEffect(() => {
     if (!drawerItem) {
@@ -471,9 +414,9 @@ export function AnnouncementFeed({
     []
   );
 
-  const fetchMatched = useCallback(async (slot: number) => {
+  const fetchMatched = useCallback(async (slot: number, background = false) => {
     const requestId = ++matchRequest.current;
-    setMatchedLoading(true);
+    if (!background) setMatchedLoading(true);
     setMatchedError(null);
     setMatchedAuthRequired(false);
     try {
@@ -485,13 +428,13 @@ export function AnnouncementFeed({
         return;
       }
       if (!res.ok) {
-        setMatchedError('Profil eşleştirme sonuçları yüklenemedi.');
+        if (!background) setMatchedError('Profil eşleştirme sonuçları yüklenemedi.');
         return;
       }
       const data = (await res.json()) as Parameters<typeof applyMatchedPayload>[0];
       if (requestId === matchRequest.current) applyMatchedPayload(data);
     } catch {
-      if (requestId === matchRequest.current) setMatchedError('Bağlantı hatası nedeniyle eşleştirmeler alınamadı.');
+      if (!background && requestId === matchRequest.current) setMatchedError('Bağlantı hatası nedeniyle eşleştirmeler alınamadı.');
     } finally {
       if (requestId === matchRequest.current) setMatchedLoading(false);
     }
@@ -518,14 +461,18 @@ export function AnnouncementFeed({
 
   const facets = useMemo(() => getAnnouncementFacets(announcements), [announcements]);
   const cityOptions = serverFacetsCities ?? facets.cities;
+  const countForTab = (key: AnnouncementStatus | 'hepsi') => key === 'hepsi'
+    ? serverStatusTotals ? serverStatusTotals.acik + (serverStatusTotals.yaklasan ?? 0) + serverStatusTotals.kapali : announcements.length
+    : serverStatusTotals?.[key] ?? facets.statuses[key];
   const activeTabCount = activeTab === 'matched'
     ? matchedItems.length
-    : serverStatusTotals?.[activeTab] ?? facets.statuses[activeTab];
+    : countForTab(activeTab);
 
   const statusScopedAnnouncements = useMemo(() => {
     if (activeTab === 'matched') {
       return matchedItems.map((m) => m.announcement);
     }
+    if (activeTab === 'hepsi') return announcements;
     return announcements.filter((item) => item.status === activeTab);
   }, [announcements, activeTab, matchedItems]);
 
@@ -586,14 +533,6 @@ export function AnnouncementFeed({
     taxonomyTab, interviewFreeOnly, educationLevel, kpssScoreType, parsedMaxKpssScore, driverLicense]);
 
   useEffect(() => {
-    if (!didInitFilterSyncRef.current) {
-      didInitFilterSyncRef.current = true;
-      return;
-    }
-    if (activeTab === 'matched') {
-      return;
-    }
-
     const trimmedQuery = query.trim();
     const hasFilter =
       activeTab !== 'acik' ||
@@ -608,12 +547,9 @@ export function AnnouncementFeed({
       parsedMaxKpssScore !== undefined ||
       driverLicense !== 'hepsi';
 
-    if (!hasFilter && !didApplyServerFilterRef.current) {
-      return;
-    }
-
     const params = new URLSearchParams();
     params.set('status', hasFilter ? activeTab : 'hepsi');
+    if (activeTab === 'hepsi') params.set('sort', 'newest');
     if (trimmedQuery) params.set('q', trimmedQuery);
     if (category !== 'hepsi') params.set('category', category);
     if (source !== 'hepsi') params.set('source', source);
@@ -626,53 +562,61 @@ export function AnnouncementFeed({
     if (driverLicense !== 'hepsi') params.set('driverLicense', driverLicense);
 
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      didApplyServerFilterRef.current = hasFilter;
-      fetch(`/api/announcements?${params.toString()}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-      })
-        .then(async (res) => {
-          if (!res.ok) return null;
-          return (await res.json()) as Parameters<typeof applyFeedResults>[0];
-        })
-        .then((data) => {
-          if (!data || controller.signal.aborted) return;
-          const list = data.items ?? data.announcements ?? [];
-          setAppliedFilterKey(data.filtersApplied ? filterKey : null);
-          setAnnouncements(list);
-          setTotalAvailable(data.total ?? list.length);
-          if (data.freshness) {
-            setFreshness({
-              lastCheckedAt: data.freshness.lastCheckedAt ?? null,
-              checkpoints: Array.isArray(data.freshness.checkpoints)
-                ? data.freshness.checkpoints
-                : [],
-            });
+    const { signal } = controller;
+    let revision = '';
+    let pending = false;
+    async function refresh(background: boolean) {
+      if (pending || signal.aborted || (background && document.hidden)) return;
+      pending = true;
+      try {
+        if (background) {
+          const probe = await fetch('/api/announcements?revisionOnly=1', { cache: 'no-store', signal });
+          if (!probe.ok) return;
+          const current = (await probe.json()).revision;
+          if (signal.aborted || (revision && current === revision)) return;
+          if (activeTab === 'matched') {
+            await fetchMatched(matchingSlot, true);
+            revision = current;
+            return;
           }
-          if (Array.isArray(data.facets?.cities) && data.facets.cities.length > 0) {
-            setServerFacetsCities(data.facets.cities);
-          }
-          if (
-            typeof data.openTotal === 'number' &&
-            typeof data.closedTotal === 'number'
-          ) {
-            setServerStatusTotals({ acik: data.openTotal, yaklasan: data.upcomingTotal, kapali: data.closedTotal });
-          }
-          if (data.categoryCounts) {
-            setServerCategoryCounts(data.categoryCounts);
-          }
-        })
-        .catch(() => {
-          // Keep current visible results on transient abort or network error
-        });
-    }, 250);
-
+        }
+        const res = await fetch('/api/announcements?' + params, { cache: 'no-store', signal });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (signal.aborted) return;
+        revision = data.revision ?? '';
+        applyFeedResults(data, null, null);
+        setAppliedFilterKey(hasFilter && data.filtersApplied ? filterKey : null);
+        setFeedError(null);
+      } catch {
+        if (!signal.aborted && !background && !initialAnnouncements.length) {
+          setFeedError('İlan listesi yüklenirken bir sorun oluştu.');
+        }
+      } finally {
+        pending = false;
+        if (!signal.aborted && !background) setLoadingFeed(false);
+      }
+    }
+    const check = () => void refresh(true);
+    const timer = activeTab !== 'matched' && hasFilter
+      ? setTimeout(() => void refresh(false), 250) : undefined;
+    if (!hasFilter) void refresh(false);
+    const interval = setInterval(check, 15_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
     return () => {
       clearTimeout(timer);
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('online', check);
       controller.abort();
     };
   }, [
+    retry,
+    applyFeedResults,
+    initialAnnouncements.length,
+    matchingSlot,
+    fetchMatched,
     filterKey,
     activeTab,
     query,
@@ -856,7 +800,7 @@ export function AnnouncementFeed({
     if (city !== 'hepsi') filters.city = city;
     if (category !== 'hepsi') filters.category = category;
     if (source !== 'hepsi') filters.source = source;
-    if (activeTab !== 'matched') filters.status = activeTab;
+    if (activeTab !== 'matched' && activeTab !== 'hepsi') filters.status = activeTab;
     if (taxonomyTab !== 'hepsi') filters.employmentType = taxonomyTab;
     if (interviewFreeOnly) filters.examType = 'kpss_only';
     if (educationLevel !== 'hepsi') filters.educationLevel = educationLevel;
@@ -1024,7 +968,7 @@ export function AnnouncementFeed({
               <span>Son kontrol denemesi {formatSyncTimestamp(freshness.lastCheckedAt)}</span>
             </span>
             <span className="px-2 py-0.5 border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 tabular-nums">
-              Planlanan kontrol aralığı 5 dk
+              SBB ve Kariyer Kapısı için hedef kontrol aralığı 1 dk
             </span>
             <Link href="/analiz#kaynak-durumu" className="min-h-[44px] inline-flex items-center font-semibold underline">
               Kaynak ayrıntıları
@@ -1069,7 +1013,7 @@ export function AnnouncementFeed({
                       : 'bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {label} ({serverStatusTotals?.[key] ?? facets.statuses[key]})
+                  {label} ({countForTab(key)})
                 </button>
               ))}
               <button
@@ -1445,7 +1389,7 @@ export function AnnouncementFeed({
             </div>
             <button
               type="button"
-              onClick={fetchFeedAndUser}
+              onClick={() => setRetry((n) => n + 1)}
               className="min-h-[44px] px-3 py-2 border border-red-400 dark:border-red-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />

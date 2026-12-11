@@ -1,3 +1,5 @@
+import { canLinkSupplementalListing } from './taxonomy';
+import { verifiedCanonicalId } from './verified-aliases';
 import { sourceHealth } from './source-health';
 import { getIstanbulDay } from './application-status';
 import { normalizeTrSearch } from '@/lib/turkish';
@@ -38,6 +40,13 @@ export function getDeadlineDaysLeft(
   const refMs = parseUtcDayMs(referenceDate);
   if (targetMs === null || refMs === null) return 0;
   return Math.round((targetMs - refMs) / 86_400_000);
+}
+
+// Application start dates can predate the first appearance in our feed.
+export function newestOpenFirst(a: Announcement, b: Announcement): number {
+  return Number(b.status === 'acik') - Number(a.status === 'acik') ||
+    (b.firstIngestedAt ?? b.publishedAt).localeCompare(a.firstIngestedAt ?? a.publishedAt) ||
+    b.publishedAt.localeCompare(a.publishedAt);
 }
 
 export function filterAnnouncements(
@@ -392,4 +401,49 @@ export async function saveIngestedSourceCheckpoints(
     previous.set(result.source, result);
   }
   return saved;
+}
+
+
+export async function linkSupplementalListings(
+  db: DatabaseAdapter,
+  items: Announcement[],
+): Promise<Announcement[]> {
+  const supplementals = items.filter(({ source }) => source === 'ilan_gov' || source === 'yerel_yonetimler');
+  if (supplementals.length === 0) return items;
+  const related = await db.listAnnouncements({
+    includePositions: false,
+    excludeDemo: true,
+    relatedListings: {
+      deadlines: [...new Set(supplementals.map((item) => item.deadlineAt).filter(Boolean))],
+      sourceUrls: supplementals.map((item) => item.sourceUrl),
+    },
+  });
+  const listings = new Map(items.map((item) => [item.id, item]));
+  for (const item of supplementals) {
+    const matches = related.filter((other) => canLinkSupplementalListing(other, item));
+    if (matches.length !== 1) continue;
+    const canonical = listings.get(matches[0].id) ?? matches[0];
+    const refs = canonical.verifiedSources?.length ? canonical.verifiedSources : [{
+      source: canonical.source, sourceName: canonical.sourceName, url: canonical.sourceUrl,
+    }];
+    if (!refs.some((ref) => ref.source === item.source && ref.url === item.sourceUrl)) {
+      listings.set(canonical.id, {
+        ...canonical,
+        verifiedSources: [...refs, {
+          source: item.source, sourceName: item.sourceName, url: item.sourceUrl,
+        }],
+      });
+    }
+    listings.delete(item.id);
+  }
+  return [...listings.values()];
+}
+
+// Check the same non-demo, canonical records used by the feed before advancing
+// source timestamps. A successful upsert count alone does not prove visibility.
+export async function missingListingIds(db: DatabaseAdapter, items: Pick<Announcement, 'id'>[]) {
+  if (!items.length) return [];
+  const ids = [...new Set(items.flatMap(({ id }) => [id, verifiedCanonicalId(id)]))];
+  const visible = new Set((await db.listAnnouncementStatuses(ids)).map(item => item.id));
+  return items.filter(({ id }) => !visible.has(id) && !visible.has(verifiedCanonicalId(id))).map(item => item.id);
 }

@@ -3,8 +3,9 @@ Description=Kamu Bildirim Sepeti SBB and Kariyer Kapisi ingest
 
 [Service]
 Type=oneshot
+CacheDirectory=kbs-priority-source
 WorkingDirectory=%h/.local/share/kamu-bildirim-sepeti/collector
 EnvironmentFile=%h/.config/kamu-bildirim-sepeti/priority-source.env
-ExecStart=/usr/bin/env node --import tsx scripts/sync-remote.ts --priority-only --enrich-limit=8 --pdf-limit=8 --ocr-limit=2
+ExecStart=/usr/bin/env node --import tsx scripts/sync-remote.ts --priority-only --minute-check --include-supplemental --enrich-limit=8 --pdf-limit=8 --ocr-limit=2
 TimeoutStartSec=4min
 NoNewPrivileges=true

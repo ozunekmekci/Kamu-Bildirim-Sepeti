@@ -1,8 +1,8 @@
 [Unit]
-Description=Check SBB and Kariyer Kapisi every five minutes
+Description=Check SBB and Kariyer Kapisi every minute
 
 [Timer]
-OnCalendar=*-*-* *:0/5:15
+OnCalendar=*-*-* *:*:15
 AccuracySec=1s
 Persistent=true
 

@@ -1,3 +1,4 @@
+import { sbbLegacyHashes } from './verified-aliases';
 import { getIstanbulDay } from './application-status';
 import { DETAIL_PARSER_VERSION, canVerifyRequirements, hasReviewOnlyConditions } from './requirements-review';
 import { readSupplementalSource, supplementalCheckDue, type RenderIlanPage } from './supplemental-sources';
@@ -315,6 +316,7 @@ export async function fetchKariyerKapisiApi(
 
     const rawText = await res.text();
     const parsed = JSON.parse(rawText) as {
+      ilanCountForKurum?: Array<{ ilanCount: number }>;
       searchIlan?: KariyerSearchRow[];
       data?: { searchIlan?: KariyerSearchRow[] };
     };
@@ -331,11 +333,15 @@ export async function fetchKariyerKapisiApi(
     const items: Announcement[] = [];
     const seenIds = new Set<string>();
 
+    let invalid = 0;
     for (const row of rows) {
-      const guid = nonEmptyString(row.guid);
-      const institution = nonEmptyString(row.kurumAdi);
-      const rawTitle = nonEmptyString(row.ilanBaslik);
-      if (!guid || !institution || !rawTitle) continue;
+      const guid = nonEmptyString(row?.guid);
+      const institution = nonEmptyString(row?.kurumAdi);
+      const rawTitle = nonEmptyString(row?.ilanBaslik);
+      if (!guid || !institution || !rawTitle) {
+        invalid++;
+        continue;
+      }
 
       const title = stripInstitutionPrefix(rawTitle, institution);
       const organizationUnit = nonEmptyString(row.birimAdi);
@@ -408,11 +414,18 @@ export async function fetchKariyerKapisiApi(
       });
     }
 
+    const expected = Array.isArray(parsed.ilanCountForKurum)
+      ? parsed.ilanCountForKurum.reduce((sum, row) => sum + Number(row?.ilanCount ?? 0), 0) : 0;
+    const issue = invalid || !rows.length || expected > items.length
+      ? buildErrorItem('kariyer_kapisi', endpointUrl, new Error(
+        expected > items.length ? `Kariyer Kapısı kurum toplamı ${expected}, okunan ilan ${items.length}.` :
+          invalid ? 'Eksik alan içeren ilan sayısı: ' + invalid : 'Kariyer Kapısı listesi boş döndü.'
+      ), timeoutMs) : null;
     const bodyHash = computeContentHash(rawText);
     const changed = options?.previousCheckpoint?.bodyHash !== bodyHash;
     return {
       items,
-      error: null,
+      error: issue,
       usedFallback: false,
       checkpoint: {
         source: 'kariyer_kapisi',
@@ -420,12 +433,12 @@ export async function fetchKariyerKapisiApi(
         lastModified: res.headers.get('last-modified'),
         bodyHash,
         lastCheckedAt: nowIso,
-        lastSuccessfulFetchAt: new Date().toISOString(),
+        lastSuccessfulFetchAt: issue ? null : new Date().toISOString(),
         lastChangedAt: changed
           ? nowIso
           : options?.previousCheckpoint?.lastChangedAt ?? nowIso,
         activeCount: items.length,
-        lastError: null,
+        lastError: issue?.message ?? null,
       },
     };
   } catch (apiErr) {
@@ -887,7 +900,17 @@ export function parseSbbKamuIlanHtml(
       ? `${imgDateHint[3]}-${imgDateHint[2].padStart(2, '0')}-${imgDateHint[1].padStart(2, '0')}`
       : null;
 
-    const range = parseTurkishDateRange(dateRangeRaw, hintYear);
+    // The logo fragment is the page date, not the application year. Anchor
+    // yearless ranges to the timeline and choose the nearest calendar year.
+    const anchor = sourceListedOn ?? hintDate ?? refDate;
+    const anchorYear = Number(anchor.slice(0, 4)) || hintYear;
+    let range = parseTurkishDateRange(dateRangeRaw, anchorYear);
+    if (range.startDate && !/\b\d{4}\b/.test(dateRangeRaw)) {
+      const distance = Date.parse(range.startDate) - Date.parse(anchor);
+      if (Math.abs(distance) > 183 * 86_400_000) {
+        range = parseTurkishDateRange(dateRangeRaw, anchorYear - Math.sign(distance));
+      }
+    }
     const publishedAt = range.startDate ?? hintDate ?? refDate;
     const deadlineAt = range.endDate ?? publishedAt;
 
@@ -906,7 +929,8 @@ export function parseSbbKamuIlanHtml(
     const quota = extractQuota(title);
     const criteria = extractCriteriaFromText(`${institution} ${title}`, city);
 
-    const slugHash = computeContentHash(stableKey);
+    const hash = computeContentHash(stableKey);
+    const slugHash = sbbLegacyHashes.get(hash) ?? hash;
     const externalId = `SBB-${slugHash}`;
     const id = `sbb-${slugHash}`.toLowerCase();
 
@@ -1006,23 +1030,29 @@ async function fetchSbbKamuIlan(
     if (items.length === 0) {
       throw new Error('SBB sayfasından doğrulanabilir ilan çıkarılamadı.');
     }
-    const bodyHash = computeContentHash(html);
+    const timeline = html.match(/<ul\b[^>]*id\s*=\s*["']nav2["'][^>]*>[\s\S]*?<\/ul>/i)?.[0];
+    const expected = timeline?.match(/<a\b[^>]*href\s*=\s*["'][^"']*ilanDetay\.aspx\?kod=/gi)?.length ?? 0;
+    const issue = expected > items.length ? buildErrorItem('sbb', SBB_URL,
+      new Error(`SBB listesinde ${expected} bağlantıdan ${items.length} ilan okunabildi.`), timeoutMs) : null;
+    const bodyHash = computeContentHash(
+      items.map(({ id, sourceListedOn, publishedAt, deadlineAt }) => [id, sourceListedOn, publishedAt, deadlineAt]),
+    );
     const changed = options?.previousCheckpoint?.bodyHash !== bodyHash;
     return {
       items,
-      error: null,
+      error: issue,
       checkpoint: {
         source: 'sbb',
         etag: res.headers.get('etag'),
         lastModified: res.headers.get('last-modified'),
         bodyHash,
         lastCheckedAt: nowIso,
-        lastSuccessfulFetchAt: new Date().toISOString(),
+        lastSuccessfulFetchAt: issue ? null : new Date().toISOString(),
         lastChangedAt: changed
           ? nowIso
           : options?.previousCheckpoint?.lastChangedAt ?? nowIso,
         activeCount: items.length,
-        lastError: null,
+        lastError: issue?.message ?? null,
       },
     };
   } catch (err) {
@@ -1218,7 +1248,7 @@ export async function fetchIskurKamuMemur(
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const refDate = getTodayIso(options?.referenceDate);
   const nowIso = new Date().toISOString();
-  const maxCities = options?.maxCities ?? 30;
+  const maxCities = Math.max(0, options?.maxCities ?? 81);
   const concurrency = Math.max(1, options?.concurrency ?? 6);
   const fetchFn = resolveFetcher(fetcher);
 
@@ -1266,11 +1296,18 @@ export async function fetchIskurKamuMemur(
 
     const mapHtml = await mapRes.text();
     const activeCities = parseIskurCityMapHtml(mapHtml);
+    if (!activeCities.length && !/data-plakakodu\s*=/i.test(mapHtml)) {
+      throw new Error('İŞKUR il haritası doğrulanamadı.');
+    }
     const targetCities = activeCities.slice(0, maxCities);
 
     const items: Announcement[] = [];
     const seenIds = new Set<string>();
     const cityErrors: FetchErrorItem[] = [];
+    if (targetCities.length < activeCities.length) {
+      cityErrors.push(buildErrorItem('iskur', ISKUR_MEMUR_URL,
+        new Error(`İŞKUR tarama sınırı: ${targetCities.length}/${activeCities.length} il.`), timeoutMs));
+    }
 
     for (let i = 0; i < targetCities.length; i += concurrency) {
       const batch = targetCities.slice(i, i + concurrency);
@@ -1295,6 +1332,11 @@ export async function fetchIskurKamuMemur(
             }
             const tableHtml = await res.text();
             const parsed = parseIskurCityTableHtml(tableHtml, cityInfo.cityName, refDate);
+            if (parsed.length !== cityInfo.count) {
+              cityErrors.push(buildErrorItem('iskur', cityUrl, new Error(
+                `${cityInfo.cityName} için haritada ${cityInfo.count}, listede ${parsed.length} ilan var.`
+              ), timeoutMs));
+            }
             for (const item of parsed) {
               if (!seenIds.has(item.id)) {
                 seenIds.add(item.id);
@@ -1360,7 +1402,7 @@ async function fetchResmiGazeteRecruitment(
     referenceDate?: string;
     previousCheckpoint?: SourceCheckpoint | null;
   }
-): Promise<ConnectorFetchResult> {
+): Promise<ConnectorFetchResult | null> {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const refDate = getTodayIso(options?.referenceDate);
   const nowIso = new Date().toISOString();
@@ -1421,6 +1463,10 @@ async function fetchResmiGazeteRecruitment(
           item.summary
         )
       );
+    if (!items.length && /\/ilanlar\/eskiilanlar\/\d{4}\/\d{2}\/\d{8}-4\.htm/i.test(html)) {
+      // An index link alone cannot confirm that the PDF contents were checked.
+      return null;
+    }
     const bodyHash = computeContentHash(html);
     const changed = options?.previousCheckpoint?.bodyHash !== bodyHash;
     return {
