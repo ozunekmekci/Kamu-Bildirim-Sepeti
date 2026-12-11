@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-label="Kamu Bildirim Sepeti Uctan Uca Mimari ve Veri Akisi">
+  <style>
+    .font { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+
+  <!-- Outer Frame -->
+  <rect x="2" y="2" width="1196" height="496" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="40" y="44" fill="#B91C1C" font-size="13" font-weight="800" letter-spacing="0.8" class="font">SİSTEM MİMARİSİ VE VERİ BORU HATTI</text>
+  <text x="40" y="74" fill="#0F172A" font-size="25" font-weight="800" class="font">6 Resmî Kaynaktan Kullanıcı Ekranına Gerçek Zamanlı Akış</text>
+
+  <!-- Column Headers -->
+  <!-- Col 1: x=36 w=246 -->
+  <rect x="36" y="96" width="246" height="34" rx="6" fill="#0F172A"/>
+  <text x="159" y="118" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700" class="font">1. RESMÎ KAYNAKLAR (6 + ÖSYM)</text>
+
+  <!-- Col 2: x=326 w=254 -->
+  <rect x="326" y="96" width="254" height="34" rx="6" fill="#B91C1C"/>
+  <text x="453" y="118" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700" class="font">2. TOPLAYICI VE PDF + OCR</text>
+
+  <!-- Col 3: x=624 w=254 -->
+  <rect x="624" y="96" width="254" height="34" rx="6" fill="#1D4ED8"/>
+  <text x="751" y="118" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700" class="font">3. BÜTÜNLÜK VE CLOUDFLARE D1</text>
+
+  <!-- Col 4: x=922 w=242 -->
+  <rect x="922" y="96" width="242" height="34" rx="6" fill="#047857"/>
+  <text x="1043" y="118" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700" class="font">4. ANLIK TESLİMAT VE İSTEMCİ</text>
+
+  <!-- Arrows between columns -->
+  <path d="M 288 286 L 318 286" stroke="#64748B" stroke-width="2.5"/>
+  <polygon points="318,280 326,286 318,292" fill="#64748B"/>
+  <path d="M 586 286 L 616 286" stroke="#64748B" stroke-width="2.5"/>
+  <polygon points="616,280 624,286 616,292" fill="#64748B"/>
+  <path d="M 884 286 L 914 286" stroke="#64748B" stroke-width="2.5"/>
+  <polygon points="914,280 922,286 914,292" fill="#64748B"/>
+
+  <!-- COL 1 ITEMS -->
+  <g transform="translate(36, 144)">
+    <rect x="0" y="0" width="246" height="46" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="20" fill="#0F172A" font-size="13" font-weight="700" class="font">Kariyer Kapısı</text>
+    <text x="14" y="36" fill="#64748B" font-size="11.5" class="font">JSON API + Alt İlan Kadroları</text>
+
+    <rect x="0" y="54" width="246" height="46" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="74" fill="#0F172A" font-size="13" font-weight="700" class="font">SBB Kamu İlan</text>
+    <text x="14" y="90" fill="#64748B" font-size="11.5" class="font">Stabil ID + Referer-safe link + PDF</text>
+
+    <rect x="0" y="108" width="246" height="46" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="128" fill="#0F172A" font-size="13" font-weight="700" class="font">İŞKUR Kamu Memur</text>
+    <text x="14" y="144" fill="#64748B" font-size="11.5" class="font">81 il tam tarama + sayı doğrulama</text>
+
+    <rect x="0" y="162" width="246" height="46" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="182" fill="#0F172A" font-size="13" font-weight="700" class="font">Resmî Gazete</text>
+    <text x="14" y="198" fill="#64748B" font-size="11.5" class="font">Günlük Çeşitli İlanlar PDF + OCR</text>
+
+    <rect x="0" y="216" width="246" height="46" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="236" fill="#0F172A" font-size="13" font-weight="700" class="font">İlan.gov.tr &amp; Yerel Yönetimler</text>
+    <text x="14" y="252" fill="#64748B" font-size="11.5" class="font">Headless Chromium + Bakanlık listesi</text>
+
+    <rect x="0" y="270" width="246" height="46" rx="6" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1"/>
+    <text x="14" y="290" fill="#1E3A8A" font-size="13" font-weight="700" class="font">ÖSYM KPSS Arşivi</text>
+    <text x="14" y="306" fill="#1D4ED8" font-size="11.5" class="font">9.703 kadro · 99 KB özet paket</text>
+  </g>
+
+  <!-- COL 2 ITEMS -->
+  <g transform="translate(326, 144)">
+    <rect x="0" y="0" width="254" height="72" rx="6" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1"/>
+    <text x="14" y="22" fill="#991B1B" font-size="13" font-weight="800" class="font">1 Dakikalık Öncelikli Kontrol</text>
+    <text x="14" y="40" fill="#475569" font-size="11.5" class="font">SBB + Kariyer Kapısı her dakika izlenir.</text>
+    <text x="14" y="56" fill="#475569" font-size="11.5" class="font">Değişim yoksa sıfır yazma (&lt;1 sn).</text>
+
+    <rect x="0" y="82" width="254" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="104" fill="#0F172A" font-size="13" font-weight="700" class="font">5 dk Cron + Resmî Gazete PDF</text>
+    <text x="14" y="122" fill="#475569" font-size="11.5" class="font">Cloudflare Workers Cron (*/5 * * * *)</text>
+    <text x="14" y="138" fill="#475569" font-size="11.5" class="font">ve günlük PDF önbellekli tarama.</text>
+
+    <rect x="0" y="164" width="254" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="186" fill="#0F172A" font-size="13" font-weight="700" class="font">20 dk İlan.gov.tr Chromium</text>
+    <text x="14" y="204" fill="#475569" font-size="11.5" class="font">HTTP 429 olmadan yerel DOM +</text>
+    <text x="14" y="220" fill="#475569" font-size="11.5" class="font">önbellekli detay tarih doğrulaması.</text>
+
+    <rect x="0" y="246" width="254" height="70" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="268" fill="#0F172A" font-size="13" font-weight="700" class="font">PDF Metin + Türkçe OCR</text>
+    <text x="14" y="286" fill="#475569" font-size="11.5" class="font">pdftotext + Tesseract (tur) ile bölüm,</text>
+    <text x="14" y="302" fill="#475569" font-size="11.5" class="font">KPSS puanı, ehliyet ve alt kadrolar.</text>
+  </g>
+
+  <!-- COL 3 ITEMS -->
+  <g transform="translate(624, 144)">
+    <rect x="0" y="0" width="254" height="72" rx="6" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1"/>
+    <text x="14" y="22" fill="#1E3A8A" font-size="13" font-weight="800" class="font">Eksiksizlik &amp; Tekilleştirme</text>
+    <text x="14" y="40" fill="#334155" font-size="11.5" class="font">missingListingIds okunabilirlik kapısı</text>
+    <text x="14" y="56" fill="#334155" font-size="11.5" class="font">ve çoklu kaynak doğrulama birleştirme.</text>
+
+    <rect x="0" y="82" width="254" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="104" fill="#0F172A" font-size="13" font-weight="700" class="font">Cloudflare D1 (0001..0011)</text>
+    <text x="14" y="122" fill="#475569" font-size="11.5" class="font">İndeksli okuma (3.56M -&gt; 1 satır),</text>
+    <text x="14" y="138" fill="#475569" font-size="11.5" class="font">monotonik veri koruma &amp; değişiklik izi.</text>
+
+    <rect x="0" y="164" width="254" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="186" fill="#0F172A" font-size="13" font-weight="700" class="font">Alt Kadro Eşleştirme Motoru</text>
+    <text x="14" y="204" fill="#475569" font-size="11.5" class="font">Mezuniyet, bölüm, KPSS, ehliyet ve</text>
+    <text x="14" y="220" fill="#475569" font-size="11.5" class="font">657 DMK gürültü ayıklama (kanıtlı).</text>
+
+    <rect x="0" y="246" width="254" height="70" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="268" fill="#0F172A" font-size="13" font-weight="700" class="font">KVKK &amp; Edge Güvenlik</text>
+    <text x="14" y="286" fill="#475569" font-size="11.5" class="font">Web Crypto PBKDF2/HMAC, IP hız</text>
+    <text x="14" y="302" fill="#475569" font-size="11.5" class="font">sınırı, tek tık kaskad hesap silme.</text>
+  </g>
+
+  <!-- COL 4 ITEMS -->
+  <g transform="translate(922, 144)">
+    <rect x="0" y="0" width="242" height="72" rx="6" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1"/>
+    <text x="14" y="22" fill="#065F46" font-size="13" font-weight="800" class="font">Anlık Web Akışı (15 sn)</text>
+    <text x="14" y="40" fill="#334155" font-size="11.5" class="font">Önbelleksiz API + ?revisionOnly=1.</text>
+    <text x="14" y="56" fill="#334155" font-size="11.5" class="font">Filtre ve aramayı koruyarak yeniler.</text>
+
+    <rect x="0" y="82" width="242" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="104" fill="#0F172A" font-size="13" font-weight="700" class="font">Web Push (RFC 8291/8292)</text>
+    <text x="14" y="122" fill="#475569" font-size="11.5" class="font">Sıfır bağımlılık ES256 VAPID,</text>
+    <text x="14" y="138" fill="#475569" font-size="11.5" class="font">kalıcı teslim kilidi &amp; tekilleştirme.</text>
+
+    <rect x="0" y="164" width="242" height="72" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="186" fill="#0F172A" font-size="13" font-weight="700" class="font">Native iOS v0.6.1 (SwiftUI)</text>
+    <text x="14" y="204" fill="#475569" font-size="11.5" class="font">Çevrimdışı önbellek, yerel 3g/1g</text>
+    <text x="14" y="220" fill="#475569" font-size="11.5" class="font">son başvuru uyarısı &amp; takvim ekleme.</text>
+
+    <rect x="0" y="246" width="242" height="70" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="14" y="268" fill="#0F172A" font-size="13" font-weight="700" class="font">Android TWA &amp; SEO</text>
+    <text x="14" y="286" fill="#475569" font-size="11.5" class="font">API 36 APK/AAB + 81 il ve 6 kaynak</text>
+    <text x="14" y="302" fill="#475569" font-size="11.5" class="font">dinamik iniş sayfaları + Sitemap.</text>
+  </g>
+
+  <!-- Bottom benchmark strip -->
+  <rect x="36" y="468" width="1128" height="20" rx="4" fill="#F1F5F9"/>
+  <text x="600" y="482" text-anchor="middle" fill="#334155" font-size="11.5" font-weight="600" class="font num">Doğrulanmış Üretim Ölçümleri: Worker Paket 6,44 MiB (-%73,2) · Başlangıç 33 ms · Aktarım 0,4 - 2,2 sn · Canlı Doğrulama 198/198 (0 Eksik)</text>
+</svg>

@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Kamu Bildirim Sepeti Proje Ilerleme ve Tamamlanma Panosu">
+  <style>
+    .font { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+
+  <!-- Outer card -->
+  <rect x="2" y="2" width="1196" height="626" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="40" y="46" fill="#B91C1C" font-size="13" font-weight="800" letter-spacing="0.8" class="font">İLERLEME RAPORU · 12 ARALIK 2026</text>
+  <text x="40" y="78" fill="#0F172A" font-size="26" font-weight="800" class="font">Proje Neredeyiz? Yüzdelik Tamamlanma Panosu</text>
+  <text x="40" y="102" fill="#475569" font-size="14" class="font">Tüm oranlar docs/ROADMAP.md ve docs/PROGRESS.md üzerindeki doğrulanmış faz çıktılarından şeffaf biçimde hesaplanmıştır.</text>
+
+  <!-- Top Summary Box: 2 Gauges -->
+  <rect x="40" y="120" width="1120" height="122" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+
+  <!-- Gauge 1: Overall 10-Phase Roadmap 84.5% -->
+  <g transform="translate(115, 181)">
+    <circle cx="0" cy="0" r="40" fill="none" stroke="#E2E8F0" stroke-width="10"/>
+    <circle cx="0" cy="0" r="40" fill="none" stroke="#B91C1C" stroke-width="10" stroke-dasharray="212.4 39.0" stroke-linecap="butt" transform="rotate(-90)"/>
+    <text x="0" y="6" text-anchor="middle" fill="#0F172A" font-size="20" font-weight="800" class="font num">%84,5</text>
+  </g>
+  <text x="176" y="164" fill="#0F172A" font-size="16" font-weight="800" class="font">Tam Yol Haritası (Faz 1 - Faz 10)</text>
+  <text x="176" y="186" fill="#475569" font-size="13" class="font">10 fazlık planın ağırlıksız ortalaması (845 / 1000 puan)</text>
+  <text x="176" y="206" fill="#64748B" font-size="12.5" class="font">Faz 8 gelir aktivasyonu ürün olgunlaşana dek demoda.</text>
+
+  <!-- Vertical separator -->
+  <line x1="590" y1="138" x2="590" y2="224" stroke="#CBD5E1" stroke-width="1"/>
+
+  <!-- Gauge 2: Core Production Readiness 95% -->
+  <g transform="translate(662, 181)">
+    <circle cx="0" cy="0" r="40" fill="none" stroke="#E2E8F0" stroke-width="10"/>
+    <circle cx="0" cy="0" r="40" fill="none" stroke="#047857" stroke-width="10" stroke-dasharray="238.8 12.6" stroke-linecap="butt" transform="rotate(-90)"/>
+    <text x="0" y="6" text-anchor="middle" fill="#065F46" font-size="20" font-weight="800" class="font num">%95</text>
+  </g>
+  <text x="722" y="164" fill="#0F172A" font-size="16" font-weight="800" class="font">Canlı Ürün ve Çekirdek Altyapı</text>
+  <text x="722" y="186" fill="#475569" font-size="13" class="font">Web, PWA, 6/6 Resmî Kaynak, PDF/OCR, Eşleştirme, KVKK</text>
+  <text x="722" y="206" fill="#047857" font-size="12.5" font-weight="700" class="font">11 D1 Migrasyonu · 28 API · 54 Rota · 474/474 Test Geçti</text>
+
+  <!-- Phase Bars Section: Left labels end <= x=560, Bar x=590 width=490 (to 1080), Pct x=1160 -->
+
+  <!-- Row 1: Faz 1 - 5 (100%) -->
+  <g transform="translate(0, 268)">
+    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Faz 1 - 5 · Çekirdek SaaS, KVKK, Analitik &amp; KPSS Arşivi</text>
+    <text x="40" y="38" fill="#64748B" font-size="12" class="font">Kimlik, eşleştirme, 9.703 arşiv, 81 il SEO, Web Push, tarayıcı denetimi</text>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#E2E8F0"/>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#047857"/>
+    <text x="1160" y="27" text-anchor="end" fill="#065F46" font-size="16" font-weight="800" class="font num">%100</text>
+  </g>
+  <line x1="40" y1="319" x2="1160" y2="319" stroke="#F1F5F9" stroke-width="1"/>
+
+  <!-- Row 2: Faz 6 - 7 (100%) -->
+  <g transform="translate(0, 329)">
+    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Faz 6 - 7 · 6 Resmî Kaynak, PDF+OCR &amp; Alt Kadro Motoru</text>
+    <text x="40" y="38" fill="#64748B" font-size="12" class="font">KK API, SBB, İŞKUR 81 il, Resmî Gazete PDF, İlan.gov.tr, 3 aday profili</text>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#E2E8F0"/>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#047857"/>
+    <text x="1160" y="27" text-anchor="end" fill="#065F46" font-size="16" font-weight="800" class="font num">%100</text>
+  </g>
+  <line x1="40" y1="380" x2="1160" y2="380" stroke="#F1F5F9" stroke-width="1"/>
+
+  <!-- Row 3: Faz 9 (90%) -> 490 * 0.90 = 441 -->
+  <g transform="translate(0, 390)">
+    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Faz 9 · Performans, D1 İndeks &amp; Dakikalık Eksiksiz Akış</text>
+    <text x="40" y="38" fill="#64748B" font-size="12" class="font">-%73 paket, 3.56M -&gt; 1 okuma, 1 dk tarama, 15 sn yenileme · Kalan: 7/24 VPS</text>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#E2E8F0"/>
+    <rect x="590" y="10" width="441" height="22" rx="4" fill="#059669"/>
+    <text x="1160" y="27" text-anchor="end" fill="#047857" font-size="16" font-weight="800" class="font num">%90</text>
+  </g>
+  <line x1="40" y1="441" x2="1160" y2="441" stroke="#F1F5F9" stroke-width="1"/>
+
+  <!-- Row 4: Mobil (75%) -> 490 * 0.75 = 367.5 -->
+  <g transform="translate(0, 451)">
+    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Mobil Ekosistem · Native iOS v0.6.1 &amp; Android TWA</text>
+    <text x="40" y="38" fill="#64748B" font-size="12" class="font">SideStore IPA yayında, Android APK/AAB derlendi · Kalan: Cihaz &amp; Play SHA-256</text>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#E2E8F0"/>
+    <rect x="590" y="10" width="368" height="22" rx="4" fill="#1D4ED8"/>
+    <text x="1160" y="27" text-anchor="end" fill="#1D4ED8" font-size="16" font-weight="800" class="font num">%75</text>
+  </g>
+  <line x1="40" y1="502" x2="1160" y2="502" stroke="#F1F5F9" stroke-width="1"/>
+
+  <!-- Row 5: Faz 8 (35%) -> 490 * 0.35 = 171.5 -->
+  <g transform="translate(0, 512)">
+    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Faz 8 · Canlı Gelir Aktivasyonu (Bilinçli Demo Modu)</text>
+    <text x="40" y="38" fill="#64748B" font-size="12" class="font">iyzico/Stripe/Resend adaptörleri kodlandı · Canlı anahtarlar son faza bırakıldı</text>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#E2E8F0"/>
+    <rect x="590" y="10" width="172" height="22" rx="4" fill="#D97706"/>
+    <text x="1160" y="27" text-anchor="end" fill="#B45309" font-size="16" font-weight="800" class="font num">%35</text>
+  </g>
+  <line x1="40" y1="563" x2="1160" y2="563" stroke="#F1F5F9" stroke-width="1"/>
+
+  <!-- Row 6: Faz 10 (20%) -> 490 * 0.20 = 98 -->
+  <g transform="translate(0, 571)">
+    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Faz 10 · Büyüme SEO (/nitelik, /kurum), Play Yayını &amp; B2B</text>
+    <text x="40" y="38" fill="#64748B" font-size="12" class="font">3 aday profili hazır · Kalan: 7.000+ nitelik/kurum sayfası, Play mağaza, B2B</text>
+    <rect x="590" y="10" width="490" height="22" rx="4" fill="#E2E8F0"/>
+    <rect x="590" y="10" width="98" height="22" rx="4" fill="#64748B"/>
+    <text x="1160" y="27" text-anchor="end" fill="#475569" font-size="16" font-weight="800" class="font num">%20</text>
+  </g>
+</svg>

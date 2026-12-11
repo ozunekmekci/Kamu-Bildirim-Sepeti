@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="Kamu Bildirim Sepeti Proje Ozeti">
+  <style>
+    .font { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    .num { font-variant-numeric: tabular-nums; }
+  </style>
+
+  <!-- Outer container -->
+  <rect x="2" y="2" width="1196" height="336" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <!-- Top crimson accent rule -->
+  <rect x="2" y="2" width="1196" height="8" rx="4" fill="#B91C1C"/>
+
+  <!-- KBS Brand Mark -->
+  <rect x="40" y="38" width="60" height="60" rx="8" fill="#B91C1C"/>
+  <text x="70" y="76" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="800" class="font">KBS</text>
+
+  <!-- Brand Title & Subtitle -->
+  <text x="118" y="64" fill="#0F172A" font-size="30" font-weight="800" class="font">Kamu Bildirim Sepeti</text>
+  <text x="118" y="92" fill="#475569" font-size="15.5" font-weight="500" class="font">Türkiye'nin 6 Resmî Kamu İlan Kaynağı, Alt Kadro Uygunluk Motoru ve 9.703 Kadroluk ÖSYM KPSS Arşivi</text>
+
+  <!-- Live Status Pill -->
+  <rect x="888" y="42" width="272" height="36" rx="6" fill="#ECFDF5" stroke="#10B981" stroke-width="1.2"/>
+  <circle cx="910" cy="60" r="5.5" fill="#059669"/>
+  <text x="926" y="65" fill="#065F46" font-size="13.5" font-weight="700" class="font">CANLI: 6/6 Resmî Kaynak Sağlıklı</text>
+
+  <!-- Platform tags row -->
+  <rect x="40" y="118" width="136" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="108" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Next.js 16 + Workers</text>
+
+  <rect x="186" y="118" width="146" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="259" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Cloudflare D1 (11 Mig.)</text>
+
+  <rect x="342" y="118" width="144" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="414" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Native iOS v0.6.1</text>
+
+  <rect x="496" y="118" width="146" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="569" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Android TWA API 36</text>
+
+  <rect x="652" y="118" width="146" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="725" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">PDF + Türkçe OCR</text>
+
+  <rect x="808" y="118" width="154" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="885" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Web Push RFC 8291</text>
+
+  <rect x="972" y="118" width="188" height="28" rx="4" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1"/>
+  <text x="1066" y="137" text-anchor="middle" fill="#991B1B" font-size="12.5" font-weight="700" class="font">KVKK 6698 Self-Servis Silme</text>
+
+  <!-- Divider -->
+  <line x1="40" y1="166" x2="1160" y2="166" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- 4 KPI Cards -->
+  <!-- Card 1 -->
+  <rect x="40" y="186" width="265" height="118" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="60" y="214" fill="#64748B" font-size="12.5" font-weight="700" class="font">RESMÎ KAYNAK KAPSAMA</text>
+  <text x="60" y="256" fill="#0F172A" font-size="34" font-weight="800" class="font num">6 / 6</text>
+  <text x="150" y="252" fill="#047857" font-size="13.5" font-weight="700" class="font">0 eksik ilan</text>
+  <text x="60" y="286" fill="#475569" font-size="12.5" class="font">SBB, KK (1 dk), İŞKUR, RG, İlan.gov, YY</text>
+
+  <!-- Card 2 -->
+  <rect x="325" y="186" width="265" height="118" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="345" y="214" fill="#64748B" font-size="12.5" font-weight="700" class="font">CANLI D1 İLAN HAVUZU</text>
+  <text x="345" y="256" fill="#B91C1C" font-size="34" font-weight="800" class="font num">542</text>
+  <text x="418" y="252" fill="#334155" font-size="13.5" font-weight="700" class="font num">144 açık · 38 yaklaşan</text>
+  <text x="345" y="286" fill="#475569" font-size="12.5" class="font">198/198 canlı ilan doğrulandı (0 eksik)</text>
+
+  <!-- Card 3 -->
+  <rect x="610" y="186" width="265" height="118" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="630" y="214" fill="#64748B" font-size="12.5" font-weight="700" class="font">ÖSYM KPSS ARŞİVİ</text>
+  <text x="630" y="256" fill="#0F172A" font-size="34" font-weight="800" class="font num">9.703</text>
+  <text x="738" y="252" fill="#334155" font-size="13.5" font-weight="700" class="font num">30.431 kadro</text>
+  <text x="630" y="286" fill="#475569" font-size="12.5" class="font">81 il SEO + nitelik kodu &amp; puan analizi</text>
+
+  <!-- Card 4 -->
+  <rect x="895" y="186" width="265" height="118" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="915" y="214" fill="#64748B" font-size="12.5" font-weight="700" class="font">TEST VE YOL HARİTASI</text>
+  <text x="915" y="256" fill="#047857" font-size="34" font-weight="800" class="font num">%84,5</text>
+  <text x="1030" y="252" fill="#334155" font-size="13.5" font-weight="700" class="font num">474/474 test</text>
+  <text x="915" y="286" fill="#475569" font-size="12.5" class="font">Çekirdek canlı ürün hazırlığı: %95</text>
+</svg>
