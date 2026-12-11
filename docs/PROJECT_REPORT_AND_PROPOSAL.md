@@ -2,7 +2,7 @@
 
 - **Tarih:** 12 Aralık 2026
 - **Canlı Adres:** https://kpssportal.ozunekmekci.workers.dev
-- **Aktif Üretim Sürümü:** Worker `027e5f1d-eb86-4e47-aadc-373aac75f829` · D1 `0001..0011` · iOS `v0.6.1 (9)` · Android TWA API 36
+- **Aktif Üretim Sürümü:** Worker `027e5f1d-eb86-4e47-aadc-373aac75f829` · D1 `0001..0011` · iOS `v0.6.2 (10)` · Android TWA API 36
 - **Genel İlerleme:** **%84,5** (10 fazlık yol haritası ortalaması) · **%95** (Canlı çekirdek ürün hazırlığı)
 
 ---
@@ -58,7 +58,7 @@ Genel tamamlanma oranı olan **%84,5**, aşağıdaki 10 fazın ağırlıksız ar
 
 ### 3.2 Platform Bazlı Yetenek Matrisi
 
-| Özellik | Web + PWA | Native iOS (`v0.6.1`) | Android TWA |
+| Özellik | Web + PWA | Native iOS (`v0.6.2`) | Android TWA |
 | --- | :---: | :---: | :---: |
 | 6 Resmî Kaynak + Canlı Tazelik & Çoklu Kaynak Doğrulaması | Canlı | Canlı | Canlı (TWA) |
 | Alt Kadro Tablosu, Şart Kanıtları ve 657 DMK Gürültü Temizliği | Canlı | Canlı | Canlı (TWA) |
@@ -85,7 +85,7 @@ Genel tamamlanma oranı olan **%84,5**, aşağıdaki 10 fazın ağırlıksız ar
 - **Beklenen Etki:** Geliştirici bilgisayarından tamamen bağımsız 7/24 kesintisiz `6/6` kaynak tazeliği.
 
 #### Teklif 1.2: Fiziksel Cihaz Kabulü ve Google Play TWA Yayını
-- **Öneri:** SideStore `v0.6.1 (9)` sürümünü gerçek iPhone'da uçak modu soğuk açılış, takvim ekleme ve yerel bildirim akışıyla doğrulamak; Google Play Console üzerinden alınan `ANDROID_PLAY_CERT_SHA256` parmak izini `/.well-known/assetlinks.json` uç noktasına ekleyip kapalı test kanalına çıkmak.
+- **Öneri:** SideStore `v0.6.2 (10)` sürümünü gerçek iPhone'da uçak modu soğuk açılış, takvim ekleme ve yerel bildirim akışıyla doğrulamak; Google Play Console üzerinden alınan `ANDROID_PLAY_CERT_SHA256` parmak izini `/.well-known/assetlinks.json` uç noktasına ekleyip kapalı test kanalına çıkmak.
 - **Beklenen Etki:** Hem iOS hem Android kullanıcılarına tek dokunuşla kurulum ve yüksek geri dönüş oranı.
 
 ### Öncelik 2: Orta Vade (Faz 10: Organik Büyüme ve Akıllı Aday Takibi)

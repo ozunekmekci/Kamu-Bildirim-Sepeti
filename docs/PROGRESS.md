@@ -4,6 +4,12 @@
 
 **Aktif Faz:** Faz 9 Sprint 2 kaynak tazeliği ve aday takip akışı
 
+## Native iOS v0.6.2 (10) Web Eşitlemesi ve Anlık Akış (Tamamlandı)
+
+- **Anlık Yenileme ve Sunucu Sıralaması (`ios/KamuBildirimSepeti/{Portal,AnnouncementsView}.swift`):** `Cache-Control: no-cache`, `?revisionOnly=1` (`RevisionResponse`), açık ekranda 15 saniyede bir ve uygulamaya dönüldüğünde (`scenePhase == .active`) mevcut arama/filtreyi bozmadan otomatik yenileme (`FeedView` ve `MatchedAnnouncementsView`), `firstIngestedAt` ile `Son eklenen` sunucu sıralaması (`sort=newest`) ve İstanbul saatli kontrol saati bilgisi eklendi.
+- **Kriter Filtreleri, Çoklu Kaynak Doğrulaması ve 6 Kaynaklı Sağlık (`ios/KamuBildirimSepeti/{AnnouncementsView,SettingsView}.swift`, `ios/project.yml`, `ios/RELEASE_NOTES.txt`):** Öğrenim düzeyi, KPSS puan türü ve ehliyet filtreleri (kayıtlı arama alarmları dâhil), çoklu resmî kaynak rozeti/bağlantıları (SBB Referer korumalı), PDF'den çıkarılan ilgili bölümler ve 6 kaynaklı `coverageStatus` / `sourceHealth` / aktarım hızı panosu eklendi.
+- **Doğrulama:** [SideStore macOS Xcode CI](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/48898121293) geçti; indirilen `Kamu-Bildirim-Sepeti-iOS-0.6.2-10.ipa` (`1.000.564 B`, SHA-256 `b186c696f617a673d8917518f4d4706f268c0156c2ef08d6fb39629f961b1540`) `sidestore-source.json` ile birebir doğrulandı.
+
 ## Kaynak Eksiksizliği, Dakikalık Tazelik ve Anlık Web Akışı (Tamamlandı)
 
 - **6/6 Resmî Kaynak Kapsaması ve Eksik İlan Koruması (`src/modules/announcements/{connectors,application-status,supplemental-sources,filters,service,verified-aliases}.ts`, `src/app/api/cron/ingest/route.ts`, `src/modules/db/{types,d1-adapter,memory-adapter}.ts`):**

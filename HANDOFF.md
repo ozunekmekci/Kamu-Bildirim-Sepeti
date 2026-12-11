@@ -1,6 +1,6 @@
 # Project Handoff: Kamu Bildirim Sepeti
 
-- **Updated:** 2026-12-12 01:47 +03:00
+- **Updated:** 2026-12-12 02:31 +03:00
 - **Status:** READY
 - **Branch / HEAD:** `main` (son doğrulanan yayın: `027e5f1d-eb86-4e47-aadc-373aac75f829`)
 - **Live URL:** [Kamu Bildirim Sepeti](https://kpssportal.ozunekmekci.workers.dev), Worker `027e5f1d-eb86-4e47-aadc-373aac75f829` (`33 ms` startup, Cron `*/5 * * * *`).
@@ -23,6 +23,9 @@ Faz 9 Sprint 2 (kaynak kapsama bütünlüğü, anlık ilan tazeliği ve aday tak
   - `kbs-priority-source.timer` 1 dakikaya (`--minute-check --include-supplemental`) alındı: değişiklik yoksa ara dakikalarda yazma yapmadan çıkar (`priority_unchanged`), yeni ilan geldiğinde 1 dakika içinde aktarır, 5. dakikalarda tam eşitleme + `yerel_yonetimler` + PDF/OCR detay zenginleştirmesi yapar.
 - **Anlık Web Akışı Yenilemesi (`src/app/api/announcements/route.ts`, `src/app/page.tsx`, `src/components/AnnouncementFeed.tsx`):**
   - Anonim Edge önbelleği kaldırıldı (`Cache-Control: private, no-store`), 1 indeksli okuma yapan `?revisionOnly=1` uç noktası, 15 sn/görünürlük/çevrimiçi otomatik yenileme (arama ve filtreleri koruyarak), `Son Eklenenler` (`sort=newest`) sekmesi eklendi ve kesinti anında örnek ilan ikamesi kaldırıldı.
+- **Native iOS `v0.6.2 (10)` Eşitlemesi (`ios/KamuBildirimSepeti/{Portal,AnnouncementsView,SettingsView}.swift`, `ios/project.yml`, `ios/RELEASE_NOTES.txt`):**
+  - `Cache-Control: no-cache`, 15 sn ve ön plana dönüşte (`scenePhase == .active`) arama/filtreyi koruyan `?revisionOnly=1` otomatik yenileme (`FeedView` ve `MatchedAnnouncementsView`), `Son eklenen` sunucu sıralaması (`sort=newest`, `firstIngestedAt`), öğrenim/KPSS puan türü/ehliyet filtreleri, çoklu resmî kaynak doğrulaması (`VerifiedSource.safeURL`), PDF bölüm listesi ve 6 kaynaklı `coverageStatus` / `sourceHealth` telemetrisi eklendi.
+  - [macOS Xcode CI #48898121293](https://github.com/ozunekmekci/Kamu-Bildirim-Sepeti/actions/runs/48898121293) geçti; SideStore `0.6.2 (10)` IPA (`1.000.564 B`, SHA-256 `b186c696f617a673d8917518f4d4706f268c0156c2ef08d6fb39629f961b1540`) doğrulandı.
 - **Canlı Yayın ve Bütünlük Doğrulaması:**
   - Uzak D1'e `0010_listing_integrity.sql` ve `0011_sync_read_indexes.sql` uygulandı; Worker `027e5f1d-eb86-4e47-aadc-373aac75f829` ve `~/.local/share/kamu-bildirim-sepeti/collector` güncellendi.
   - Canlı `/api/sync/status` tüm 6 resmî kaynakta (`sbb`, `kariyer_kapisi`, `iskur`, `resmi_gazete`, `ilan_gov`, `yerel_yonetimler`) `status: "current"`, `mode: "full"`, `coverageStatus: "current"` ve `cloudflare_cron` `status: "success"` (0 hata) verdi.
@@ -37,11 +40,11 @@ Faz 9 Sprint 2 (kaynak kapsama bütünlüğü, anlık ilan tazeliği ve aday tak
 ## Known Risks / Open Blockers
 
 - SBB, Kariyer Kapısı, Resmî Gazete PDF, Yerel Yönetimler ve İlan.gov.tr tam aktarımı Linux makinedeki `systemd` kullanıcı zamanlayıcılarına bağlıdır (makine kapalıyken Cloudflare Cron yedek olarak devreye girer ancak SBB 403 / KK RSS / İlan.gov.tr 429 verebilir).
-- Google Play `ANDROID_PLAY_CERT_SHA256` parmak izi bekleniyor; fiziksel iPhone (`v0.6.1`) uçak modu soğuk açılış ve Android/Web Push cihaz teslimi manuel doğrulama bekliyor.
+- Google Play `ANDROID_PLAY_CERT_SHA256` parmak izi bekleniyor; fiziksel iPhone (`v0.6.2`) uçak modu soğuk açılış ve Android/Web Push cihaz teslimi manuel doğrulama bekliyor.
 
 ## Next Atomic Steps
 
-1. SideStore `0.6.1 (9)` ile fiziksel iPhone'da uçak moduyla soğuk açılış, son başvuru sıralaması ve yerel hatırlatıcı akışını doğrula; Android/iOS PWA Web Push teslimini gerçek telefonda test et.
+1. SideStore `0.6.2 (10)` ile fiziksel iPhone'da otomatik yenileme, `Son eklenen` sıralaması, uçak modu soğuk açılış ve yerel hatırlatıcı akışını doğrula; Android/iOS PWA Web Push teslimini gerçek telefonda test et.
 2. Bağımsız sürekli sunucu (VPS veya bulut çalıştırıcı) için `kbs-{priority-source,gazette,ilan-gov}` kurulumunu ve 7 günlük kesintisiz kapsama ölçümünü değerlendir.
 3. Play App Signing SHA-256 parmak izi gelince `/.well-known/assetlinks.json` bağlantısını tamamla ve Faz 10 (`/nitelik/[kod]`, `/kurum/[slug]` SEO sayfaları) kapsamına geç.
 

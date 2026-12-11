@@ -20,7 +20,7 @@
   <img src="https://img.shields.io/badge/%C3%87ekirdek_%C3%9Cr%C3%BCn-%2595_Haz%C4%B1r-059669?style=flat-square" alt="Çekirdek Ürün: %95 Hazır" />
   <img src="https://img.shields.io/badge/Vitest-474%2F474_Ge%C3%A7ti-1D4ED8?style=flat-square" alt="Vitest: 474/474 Geçti" />
   <img src="https://img.shields.io/badge/Next.js_16-Cloudflare_Workers_%2B_D1-0F172A?style=flat-square" alt="Next.js 16 + Cloudflare Workers + D1" />
-  <img src="https://img.shields.io/badge/Mobil-iOS_v0.6.1_%2B_Android_TWA-334155?style=flat-square" alt="Mobil: iOS v0.6.1 + Android TWA" />
+  <img src="https://img.shields.io/badge/Mobil-iOS_v0.6.2_%2B_Android_TWA-334155?style=flat-square" alt="Mobil: iOS v0.6.2 + Android TWA" />
 </p>
 
 ---
@@ -53,7 +53,7 @@ Yüzdeler tahmin değil, [docs/ROADMAP.md](docs/ROADMAP.md) ve [docs/PROGRESS.md
 | **Faz 1 - 5 · Çekirdek SaaS, KVKK & Web Push** | Tamamlandı | **%100** | Kimlik (PBKDF2/HMAC), KVKK 6698 self-servis silme, 9.703 KPSS arşivi, `/analiz`, 81 il SEO, RFC 8291/8292 Web Push, Chromium denetimi |
 | **Faz 6 - 7 · 6 Resmî Kaynak, PDF/OCR & Alt Kadro** | Tamamlandı | **%100** | 6 resmî bağlayıcı, `pdftotext` + Tesseract Türkçe OCR, 657 DMK gürültü ayıklama, 11 D1 migrasyonu, 3 adlandırılmış Premium aday profili |
 | **Faz 9 · Performans, İndeksleme & Dakikalık Tazelik** | Canlıda | **%90** | Worker paketi `-%73,2` (`6,44 MiB`), D1 temizlik okuması `3,56M -> 1`, 6/6 kaynak `current`, `198/198` doğrulama · **Kalan:** 7/24 bağımsız VPS sunucusu ve 7 günlük ölçüm |
-| **Mobil Ekosistem (iOS Native & Android TWA)** | Derlendi | **%75** | Native SwiftUI iOS `v0.6.1 (9)` SideStore CI'da, Android API 36 APK/AAB derlendi · **Kalan:** Fiziksel iPhone/Android kabul testi ve Play App Signing SHA-256 |
+| **Mobil Ekosistem (iOS Native & Android TWA)** | Derlendi | **%75** | Native SwiftUI iOS `v0.6.2 (10)` SideStore CI'da (15 sn canlı yenileme + 6 kaynaklı sağlık), Android API 36 APK/AAB derlendi · **Kalan:** Fiziksel iPhone/Android kabul testi ve Play App Signing SHA-256 |
 | **Faz 8 · Canlı Gelir Aktivasyonu (Ödeme & E-posta)** | Bilinçli Demo | **%35** | `iyzico`, `Stripe`, `Resend`, `MailChannels` adaptörleri ve webhook doğrulamaları hazır · **Kalan:** Canlı anahtarların ürün olgunlaştığında açılması |
 | **Faz 10 · Programatik SEO, Play Yayını & B2B** | Sıradaki Faz | **%20** | Çoklu aday profili altyapısı hazır · **Kalan:** `/nitelik/[kod]`, `/kurum/[slug]` SEO sayfaları, Play mağaza yayını ve B2B danışmanlık paneli |
 | **GENEL TOPLAM (Faz 1 - 10 Ortalaması)** | **Üretimde** | **%84,5** | **Canlı Çekirdek Ürün Hazırlığı: %95** (`474/474` test, `54` rota, `28` API ucu, `6/6` sağlıklı kaynak) |
@@ -153,7 +153,7 @@ Aşağıdaki özet teklif tablosunun teknik gerekçe, efor, risk ve kabul ölç�
 | # | Öneri | Vade | Etki | Özet Kapsam |
 | :-: | --- | :---: | :---: | --- |
 | **1** | **7/24 Bağımsız Bulut / VPS Toplayıcı** | Kısa | Kritik | `kbs-{priority-source,gazette,ilan-gov}` servislerini sürekli açık sunucuya taşıma ve 7 günlük kesintisiz kapsama ölçümü |
-| **2** | **Fiziksel iPhone & Android Push Kabulü** | Kısa | Yüksek | SideStore `v0.6.1` uçak modu soğuk açılış, yerel hatırlatıcılar ve gerçek cihaz arka plan Web Push doğrulaması |
+| **2** | **Fiziksel iPhone & Android Push Kabulü** | Kısa | Yüksek | SideStore `v0.6.2` uçak modu soğuk açılış, yerel hatırlatıcılar ve gerçek cihaz arka plan Web Push doğrulaması |
 | **3** | **Google Play TWA Yayını** | Kısa | Yüksek | `ANDROID_PLAY_CERT_SHA256` -> `/.well-known/assetlinks.json` bağlantısı ve Play test kanalı yayını |
 | **4** | **`/nitelik/[kod]` ve `/kurum/[slug]` SEO** | Orta (Faz 10) | Yüksek | 7.000+ nitelik kodu ve kurum bazlı canlı ilan + geçmiş KPSS taban puan organik giriş sayfaları |
 | **5** | **Otomatik İptal ve Süre Uzatım Bağlama v2** | Orta (Faz 10) | Yüksek | Resmî Gazete sayı/tarih referansı ile süre uzatımı ve iptal duyurularını asıl ilana otomatik bağlama |
@@ -236,4 +236,4 @@ Gerekli ortam değişkenlerinin tam listesi `.env.example` dosyasındadır (`SES
 - **[docs/PROGRESS.md](docs/PROGRESS.md):** Doğrulanmış kilometre taşları ve canlı ölçüm defteri
 - **[docs/RELIABILITY_PLAN.md](docs/RELIABILITY_PLAN.md):** Güvenilirlik denetimi ve saha iyileştirme kayıtları
 - **[HANDOFF.md](HANDOFF.md)** ve **[AGENTS.md](AGENTS.md):** Canlı durum devir özeti, mimari modül haritası ve çoklu AI ajan direktifleri
-- **[ios/README.md](ios/README.md)** ve **[android/README.md](android/README.md):** Native iOS SwiftUI (`v0.6.1`) ve Android TWA derleme kılavuzları
+- **[ios/README.md](ios/README.md)** ve **[android/README.md](android/README.md):** Native iOS SwiftUI (`v0.6.2`) ve Android TWA derleme kılavuzları

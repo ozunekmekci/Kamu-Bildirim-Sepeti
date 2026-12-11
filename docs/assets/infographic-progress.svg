@@ -72,7 +72,7 @@
 
   <!-- Row 4: Mobil (75%) -> 490 * 0.75 = 367.5 -->
   <g transform="translate(0, 451)">
-    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Mobil Ekosistem · Native iOS v0.6.1 &amp; Android TWA</text>
+    <text x="40" y="18" fill="#0F172A" font-size="14.5" font-weight="700" class="font">Mobil Ekosistem · Native iOS v0.6.2 &amp; Android TWA</text>
     <text x="40" y="38" fill="#64748B" font-size="12" class="font">SideStore IPA yayında, Android APK/AAB derlendi · Kalan: Cihaz &amp; Play SHA-256</text>
     <rect x="590" y="10" width="490" height="22" rx="4" fill="#E2E8F0"/>
     <rect x="590" y="10" width="368" height="22" rx="4" fill="#1D4ED8"/>

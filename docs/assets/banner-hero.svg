@@ -30,7 +30,7 @@
   <text x="259" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Cloudflare D1 (11 Mig.)</text>
 
   <rect x="342" y="118" width="144" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
-  <text x="414" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Native iOS v0.6.1</text>
+  <text x="414" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Native iOS v0.6.2</text>
 
   <rect x="496" y="118" width="146" height="28" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
   <text x="569" y="137" text-anchor="middle" fill="#1E293B" font-size="12.5" font-weight="600" class="font">Android TWA API 36</text>
